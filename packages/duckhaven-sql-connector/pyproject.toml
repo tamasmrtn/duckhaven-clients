@@ -19,7 +19,7 @@ classifiers = [
     "Topic :: Database :: Front-Ends",
     "Typing :: Typed",
 ]
-dependencies = ["httpx>=0.28"]
+dependencies = ["httpx>=0.29.0"]
 dynamic = ["version"]
 
 [project.optional-dependencies]
