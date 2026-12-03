@@ -25,7 +25,8 @@ pip install dlt-duckhaven
 ```
 
 No storage SDK (s3fs/adlfs) is needed — staged files are uploaded to a presigned URL over
-plain HTTPS.
+plain HTTPS. The install pulls in dlt with its `parquet` extra, because dlt writes the
+staged Parquet files with pyarrow.
 
 ## Configure
 
