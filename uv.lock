@@ -3,9 +3,9 @@ revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.14' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'",
-    "(python_full_version >= '3.14' and platform_python_implementation == 'PyPy') or (python_full_version >= '3.14' and sys_platform == 'emscripten')",
+    "python_full_version >= '3.14' and (platform_python_implementation == 'PyPy' or sys_platform == 'emscripten')",
     "python_full_version < '3.14' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'",
-    "(python_full_version < '3.14' and platform_python_implementation == 'PyPy') or (python_full_version < '3.14' and sys_platform == 'emscripten')",
+    "python_full_version < '3.14' and (platform_python_implementation == 'PyPy' or sys_platform == 'emscripten')",
 ]
 
 [manifest]
@@ -655,11 +655,16 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/d0/20/84ea3d6ec5468e4f63535d8afd9b93a47ed02fff5db39f2dae1ae4640e6f/dlt-1.33.0-py3-none-any.whl", hash = "sha256:9eaca253a17af574e108abfc64cb2a5f1eccae765723f2e13c9a7e0c0a77dc7a", size = 1661465, upload-time = "2026-12-02T22:57:19.358Z" },
 ]
 
+[package.optional-dependencies]
+parquet = [
+    { name = "pyarrow" },
+]
+
 [[package]]
 name = "dlt-duckhaven"
 source = { editable = "packages/dlt-duckhaven" }
 dependencies = [
-    { name = "dlt" },
+    { name = "dlt", extra = ["parquet"] },
     { name = "duckhaven-sql-connector" },
     { name = "requests" },
 ]
@@ -671,7 +676,7 @@ otel = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dlt", specifier = ">=1.30.0,<2" },
+    { name = "dlt", extras = ["parquet"], specifier = ">=1.30.0,<2" },
     { name = "duckhaven-sql-connector", editable = "packages/duckhaven-sql-connector" },
     { name = "opentelemetry-api", marker = "extra == 'otel'", specifier = ">=1.46.1" },
     { name = "requests", specifier = ">=2.26" },

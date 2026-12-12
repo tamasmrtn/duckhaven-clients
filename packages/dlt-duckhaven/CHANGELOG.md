@@ -6,6 +6,13 @@ All notable changes to `dlt-duckhaven` are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Installing `dlt-duckhaven` now installs pyarrow, through dlt's `parquet` extra. The
+  destination loads staged Parquet, which dlt writes with pyarrow, so a plain
+  `pip install dlt-duckhaven` failed at the first normalize with "You must install
+  additional dependencies to run `dlt pyarrow helpers`".
+
 ## [0.7.0] - 2026-10-28
 
 ### Changed
