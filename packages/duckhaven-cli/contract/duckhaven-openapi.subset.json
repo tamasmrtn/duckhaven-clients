@@ -592,30 +592,16 @@
             "title": "Last Ping At"
           },
           "lifecycle": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lifecycle"
+            "title": "Lifecycle",
+            "type": "string"
           },
           "name": {
             "title": "Name",
             "type": "string"
           },
           "provider": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Provider"
+            "title": "Provider",
+            "type": "string"
           },
           "requested_cpu": {
             "anyOf": [
@@ -671,7 +657,9 @@
           "status",
           "capabilities",
           "last_ping_at",
-          "created_at"
+          "created_at",
+          "provider",
+          "lifecycle"
         ],
         "title": "AgentOut",
         "type": "object"
@@ -1353,57 +1341,6 @@
         "title": "AuthMethods",
         "type": "object"
       },
-      "BootstrapCreate": {
-        "properties": {
-          "runtime_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Runtime Id"
-          }
-        },
-        "title": "BootstrapCreate",
-        "type": "object"
-      },
-      "BootstrapTokenOut": {
-        "properties": {
-          "agent_image": {
-            "title": "Agent Image",
-            "type": "string"
-          },
-          "control_plane_url": {
-            "title": "Control Plane Url",
-            "type": "string"
-          },
-          "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
-          },
-          "runtime_id": {
-            "title": "Runtime Id",
-            "type": "string"
-          },
-          "token": {
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token",
-          "expires_at",
-          "control_plane_url",
-          "agent_image",
-          "runtime_id"
-        ],
-        "title": "BootstrapTokenOut",
-        "type": "object"
-      },
       "CatalogAttachRequest": {
         "description": "Body of the attach PUT. The catalog itself is named in the path.",
         "properties": {
@@ -1935,10 +1872,6 @@
             ],
             "title": "Default Runtime"
           },
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
           "memory_max_gb": {
             "title": "Memory Max Gb",
             "type": "number"
@@ -1973,7 +1906,6 @@
           }
         },
         "required": [
-          "enabled",
           "provider",
           "cpu_min",
           "cpu_max",
@@ -2554,7 +2486,7 @@
           },
           "params": {
             "additionalProperties": true,
-            "description": "Values by parameter name; one left out takes its default. A `time_range` takes a preset name such as `last_30_days` or a window; a `dimension` takes one value, or null for every value.",
+            "description": "Values by parameter name; one left out takes its default. A `time_range` takes a preset name such as `last_30_days` or a window; a `dimension` takes one value, or with `multiple: true` a list of up to 100, and null for every value; a `range` takes `[low, high]`, both inclusive; a `boolean` takes true or false.",
             "title": "Params",
             "type": "object"
           },
@@ -2888,30 +2820,16 @@
             "type": "string"
           },
           "lifecycle": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lifecycle"
+            "title": "Lifecycle",
+            "type": "string"
           },
           "name": {
             "title": "Name",
             "type": "string"
           },
           "provider": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Provider"
+            "title": "Provider",
+            "type": "string"
           },
           "status": {
             "title": "Status",
@@ -2921,6 +2839,8 @@
         "required": [
           "id",
           "name",
+          "provider",
+          "lifecycle",
           "status"
         ],
         "title": "DefaultAgentOut",
@@ -4444,6 +4364,12 @@
             "title": "Provider",
             "type": "string"
           },
+          "published_metric_count": {
+            "default": 0,
+            "description": "How many of `metric_count` are published. Only these reach the assistant and dashboards.",
+            "title": "Published Metric Count",
+            "type": "integer"
+          },
           "relationships": {
             "items": {
               "$ref": "#/components/schemas/RelationshipOut"
@@ -4547,6 +4473,12 @@
           "provider": {
             "title": "Provider",
             "type": "string"
+          },
+          "published_metric_count": {
+            "default": 0,
+            "description": "How many of `metric_count` are published. Only these reach the assistant and dashboards.",
+            "title": "Published Metric Count",
+            "type": "integer"
           },
           "slug": {
             "title": "Slug",
@@ -7919,6 +7851,17 @@
       },
       "TableColumnOut": {
         "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -9239,83 +9182,6 @@
         ]
       }
     },
-    "/admin/agents/bootstrap": {
-      "post": {
-        "description": "Mint a short-lived token an agent uses to register itself.\n\nReturns the token with the WebSocket URL to dial and the agent image to run \u2014\nthe requested runtime's, or the default's \u2014 so the response is everything\nneeded to start an agent. Single-use and expiring; it is shown once and cannot\nbe listed again.",
-        "operationId": "bootstrap",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/BootstrapCreate"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BootstrapTokenOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "No valid session cookie or bearer token was supplied."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Authenticated, but not permitted to perform this operation."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": []
-          },
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Bootstrap",
-        "tags": [
-          "admin-agents"
-        ]
-      }
-    },
     "/admin/agents/compute-options": {
       "get": {
         "description": "vCPU/memory ranges + rates for the create-compute dialog's sliders.\n\nThe range comes from the configured platform -- ACI's per-group quota, or the\nhost a Docker deployment provisions onto -- so the sliders cannot offer a size\nthat would be refused at create.",
@@ -9378,7 +9244,7 @@
     },
     "/admin/agents/elastic": {
       "post": {
-        "description": "Provision an elastic agent at a chosen vCPU/memory size (the \"new compute\"\naction), optionally with a per-agent idle-terminate timeout and access mode.\n\nStays on the global ``agents:manage`` rather than a per-agent tier: creating an\nagent is a spend decision about the fleet, and there is no agent yet to hold a\ntier on. ``access_mode`` defaults to ``open``.",
+        "description": "Provision an agent at a chosen vCPU/memory size (the \"new compute\" action),\noptionally with a per-agent idle-terminate timeout and access mode.\n\nStays on the global ``agents:manage`` rather than a per-agent tier: creating an\nagent is a spend decision about the fleet, and there is no agent yet to hold a\ntier on. ``access_mode`` defaults to ``open``.",
         "operationId": "create_elastic_agent",
         "requestBody": {
           "content": {
@@ -9420,16 +9286,6 @@
               }
             },
             "description": "Authenticated, but not permitted to perform this operation."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "The request conflicts with the resource's current state."
           },
           "422": {
             "content": {
@@ -9759,7 +9615,7 @@
     },
     "/admin/agents/{agent_id}/credential": {
       "delete": {
-        "description": "Revoke an agent's credential and disconnect it.\n\nThe agent row survives, marked unavailable: this locks a compromised agent\nout without losing the history of what it ran. Re-registering needs a fresh\nbootstrap token.",
+        "description": "Revoke an agent's credential and disconnect it.\n\nThe agent row survives, marked unavailable: this locks a compromised agent\nout without losing the history of what it ran. Its instance can no longer\nreconnect; terminating and restarting it provisions a fresh one with a new\nbootstrap token.",
         "operationId": "revoke_agent",
         "parameters": [
           {
@@ -9834,7 +9690,7 @@
     },
     "/admin/agents/{agent_id}/disconnect": {
       "post": {
-        "description": "Drop the agent's WebSocket, forcing it to reconnect.\n\nThe lifecycle action that works on *every* agent: restart and terminate are\nelastic-only, so without this a static, operator-run agent had no `operate`\naction at all. The agent dials back in on its own, so this is a nudge for a\nwedged socket, not a teardown -- nothing is destroyed and no credential is\nrevoked.",
+        "description": "Drop the agent's WebSocket, forcing it to reconnect.\n\nThe agent dials back in on its own, so this is a nudge for a wedged socket, not\na teardown -- nothing is destroyed and no credential is revoked.",
         "operationId": "force_disconnect_agent",
         "parameters": [
           {
@@ -10230,7 +10086,7 @@
     },
     "/admin/agents/{agent_id}/restart": {
       "post": {
-        "description": "Re-provision a terminated/failed elastic agent, reusing its row + settings.",
+        "description": "Re-provision a terminated/failed agent, reusing its row + settings.",
         "operationId": "restart_elastic_agent",
         "parameters": [
           {
@@ -10322,7 +10178,7 @@
     },
     "/admin/agents/{agent_id}/terminate": {
       "post": {
-        "description": "Scale a running/provisioning elastic agent in now (destroy its instance).",
+        "description": "Scale a running/provisioning agent in now (destroy its instance).",
         "operationId": "terminate_elastic_agent",
         "parameters": [
           {
@@ -10710,7 +10566,7 @@
     },
     "/admin/catalogs/ducklake/reconcile-roles": {
       "post": {
-        "description": "Create any DuckLake login role that does not exist yet.\n\nPost-upgrade step: the Alembic migration can only write credential rows, not\nroles in the catalog database. Idempotent; also repairs a dropped role.",
+        "description": "Create any DuckLake login role that does not exist yet.\n\nPost-upgrade step: the Alembic migration can only write credential rows, not\nroles in the catalog database. Idempotent; also repairs a dropped role and\nre-applies each catalog's stored password, which browsing does not.",
         "operationId": "reconcile_ducklake_roles",
         "responses": {
           "200": {

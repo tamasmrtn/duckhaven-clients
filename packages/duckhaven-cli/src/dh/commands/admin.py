@@ -223,20 +223,6 @@ def get_agent(ctx: typer.Context, agent_id: str):
         cli.emit(client.get(f"admin/agents/{agent_id}"))
 
 
-@agent_app.command("bootstrap")
-def bootstrap_agent(ctx: typer.Context):
-    """Mint a single-use token for an agent to register itself.
-
-    The response carries the WebSocket URL and image as well, so it is
-    everything needed to start an agent. Shown once and not listable.
-    """
-    cli = context.of(ctx)
-    with cli.client() as client:
-        token = client.post("admin/agents/bootstrap")
-    cli.note("Copy this now; a bootstrap token is single-use and cannot be listed again.")
-    cli.emit(token)
-
-
 @agent_app.command("elastic-create")
 def create_elastic_agent(
     ctx: typer.Context,

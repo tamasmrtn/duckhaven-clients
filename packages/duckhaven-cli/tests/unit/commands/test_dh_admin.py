@@ -112,15 +112,6 @@ def test_user_revoke_sessions(logged_in):
 
 
 @respx.mock
-def test_agent_bootstrap_warns_it_is_single_use(logged_in):
-    respx.post(f"{API}/admin/agents/bootstrap").mock(
-        return_value=httpx.Response(201, json={"token": "dh_boot_x", "url": "wss://..."})
-    )
-    result = runner.invoke(app, ["admin", "agent", "bootstrap"])
-    assert "single-use" in result.output
-
-
-@respx.mock
 @pytest.mark.parametrize("action", ["restart", "terminate", "disconnect"])
 def test_the_agent_lifecycle_transitions(logged_in, action):
     route = respx.post(f"{API}/admin/agents/{AGENT}/{action}").mock(

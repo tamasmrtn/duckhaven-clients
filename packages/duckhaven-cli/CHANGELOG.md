@@ -6,6 +6,13 @@ All notable changes to `duckhaven-cli` are documented here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- `dh admin agent bootstrap`. DuckHaven starts every agent itself, so nothing outside it mints a
+  token for an agent to register with; create compute with `dh admin agent elastic-create`.
+  A server at `api_version` 5 removed the endpoint it called. Against an older server, mint a
+  token from the web app's **Compute** page instead.
+
 ## [0.6.0] - 2026-11-22
 
 ### Added
