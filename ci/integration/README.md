@@ -11,8 +11,9 @@ against a **real DuckHaven**, on every PR and on push to `main`.
 2. Brings the stack up from **published ghcr images** (`DUCKHAVEN_IMAGE_TAG`), layering
    [`compose.sessions.yml`](compose.sessions.yml) to set `SQL_SESSIONS_ENABLED=true`.
 3. Reads the fresh API container's first-boot setup token and runs [`seed.py`](seed.py),
-   which provisions — **through the public API only** — an admin, a workspace, a catalog on
-   bundled storage, and a **service-account PAT** that is a workspace member. It also
+   which provisions — **through the public API only** — an admin, a running agent (DuckHaven
+   starts agents on demand, so the seed creates one and waits for it), a workspace, a
+   catalog on bundled storage, and a **service-account PAT** that is a workspace member. It also
    provisions a **second workspace holding a scoped catalog** (see below).
 4. Exports `DUCKHAVEN_TEST_*` and runs `make test-integration`.
 
