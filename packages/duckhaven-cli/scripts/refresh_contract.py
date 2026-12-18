@@ -124,7 +124,6 @@ WANT: dict[str, set[str]] = {
     "/admin/users/{user_id}/workspaces": {"get"},
     "/admin/users/{user_id}/workspaces/{workspace}": {"put", "delete"},
     "/admin/agents": {"get"},
-    "/admin/agents/bootstrap": {"post"},
     "/admin/agents/elastic": {"post"},
     "/admin/agents/metrics": {"get"},
     "/admin/agents/compute-options": {"get"},

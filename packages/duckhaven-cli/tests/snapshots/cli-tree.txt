@@ -23,9 +23,6 @@ dh admin agent access
     Who may use this agent, and how that was decided.
     . <agent_id>
 
-dh admin agent bootstrap
-    Mint a single-use token for an agent to register itself.
-
 dh admin agent compute-options
     The CPU and memory shapes this deployment will provision.
 

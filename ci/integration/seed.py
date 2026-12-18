@@ -2,8 +2,14 @@
 """Provision a DuckHaven for the connector's integration tests — via the public API only.
 
 Idempotent. Ensures a first admin (consuming ``DH_SETUP_TOKEN`` on a fresh stack), a
-workspace, a catalog on bundled storage, and a **service-account PAT** that is a member of
-the workspace — the governed principal the connector is designed to authenticate as.
+running agent, a workspace, a catalog on bundled storage, and a **service-account PAT** that
+is a member of the workspace — the governed principal the connector is designed to
+authenticate as.
+
+DuckHaven starts its agents on demand, so the seed creates one up front and waits for it:
+the suites then never pay for a cold start inside a test's timeout. It is sized for the
+dbt-duckhaven conformance harness, which holds one session while a ``dbt`` invocation opens
+another, each reserving its own DuckDB memory.
 
 It also provisions a **second workspace holding a scoped catalog**, so the integration
 suites can cover the enumeration denials that only reproduce under a scoped attachment.
@@ -23,6 +29,7 @@ import http.cookiejar
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -34,6 +41,9 @@ CATALOG = os.environ.get("DH_CATALOG", "analytics")
 ADMIN_EMAIL = os.environ.get("DH_ADMIN_EMAIL", "admin@ci.local")
 ADMIN_PASSWORD = os.environ.get("DH_ADMIN_PASSWORD", "ci-admin-password-123")
 SA_NAME = os.environ.get("DH_SA_NAME", "connector-ci")
+AGENT_NAME = os.environ.get("DH_AGENT_NAME", "ci-compute")
+# The first start pulls the agent image, which dominates on a cold runner.
+AGENT_READY_TIMEOUT_S = 600
 # Scoped-catalog fixture. Deliberately its own workspace — see the module docstring.
 SCOPED_WORKSPACE = os.environ.get("DH_SCOPED_WORKSPACE", "scoped")
 SCOPED_CATALOG = os.environ.get("DH_SCOPED_CATALOG", "scoped")
@@ -85,6 +95,38 @@ def authenticate() -> None:
         "POST", "/api/auth/login", {"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}
     )
     must(status == 200, f"auth/login -> {status} {data}")
+
+
+def ensure_compute() -> None:
+    """Create the suites' agent if it is missing, then wait until it is healthy."""
+    status, agents = call("GET", "/api/admin/agents")
+    must(status == 200, f"list agents -> {status} {agents}")
+    if not any(a.get("name") == AGENT_NAME for a in agents):
+        status, data = call(
+            "POST",
+            "/api/admin/agents/elastic",
+            # Idle for a day before it is stopped, so it outlives the run.
+            {"cpu": 2, "memory_gb": 4, "idle_timeout_minutes": 1440, "name": AGENT_NAME},
+        )
+        if status == 409:
+            # A server before api_version 5 with elastic compute off runs a bundled
+            # agent of its own instead.
+            print(f"compute: none created ({data}); using the stack's own agent")
+            return
+        must(status == 201, f"create agent -> {status} {data}")
+
+    deadline = time.monotonic() + AGENT_READY_TIMEOUT_S
+    while time.monotonic() < deadline:
+        status, agents = call("GET", "/api/admin/agents")
+        must(status == 200, f"list agents -> {status} {agents}")
+        agent = next((a for a in agents if a.get("name") == AGENT_NAME), None)
+        must(agent is not None, f"agent {AGENT_NAME} disappeared")
+        must(agent.get("lifecycle") != "failed", f"agent {AGENT_NAME} failed to start")
+        if agent.get("status") == "healthy" and agent.get("capabilities"):
+            print(f"compute: {AGENT_NAME} healthy")
+            return
+        time.sleep(3)
+    must(False, f"agent {AGENT_NAME} not healthy within {AGENT_READY_TIMEOUT_S}s")
 
 
 def ensure_workspace(slug: str) -> None:
@@ -175,6 +217,7 @@ def emit(pat: str) -> None:
 
 def main() -> None:
     authenticate()
+    ensure_compute()
     sa_id = ensure_service_account()
 
     ensure_workspace(WORKSPACE)
