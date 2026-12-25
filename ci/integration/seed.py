@@ -113,7 +113,7 @@ def ensure_compute() -> None:
             # agent of its own instead.
             print(f"compute: none created ({data}); using the stack's own agent")
             return
-        must(status == 201, f"create agent -> {status} {data}")
+        must(status == 202, f"create agent -> {status} {data}")
 
     deadline = time.monotonic() + AGENT_READY_TIMEOUT_S
     while time.monotonic() < deadline:
