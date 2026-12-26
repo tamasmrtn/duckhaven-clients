@@ -23,6 +23,7 @@ All notable changes to `dbt-duckhaven` are documented here. The format follows
   storage location conflict.
 - View models on DuckLake failed from the second run on, and a model could not change
   between `view` and `table`. Dropping a DuckLake schema that held views failed too.
+- `persist_docs` failed every model with `Statement type Comment is not permitted`.
 - Works with `dbt-duckdb` 1.12, which is allowed by this package's version range. With it,
   every profile failed to load (`'DuckHavenCredentials' object has no attribute 'remote'`).
 - A column type change under `on_schema_change: sync_all_columns` now works on Iceberg,

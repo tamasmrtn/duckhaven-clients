@@ -67,6 +67,22 @@ it into place, does not work here: an Iceberg rename leaves the table at the cop
 location, so the next rebuild collides with it. The cost is that **a failed rebuild leaves
 no table** until a later run succeeds.
 
+### Descriptions (`persist_docs`)
+
+`persist_docs` stores model and column descriptions in the catalog:
+
+| Relation       | Model description           | Column descriptions   |
+|----------------|-----------------------------|-----------------------|
+| DuckLake table | comment                     | comments              |
+| DuckLake view  | comment                     | skipped, with warning |
+| Iceberg table  | `comment` table property    | comments              |
+
+DuckLake 1.0 has no column comments on views. DuckHaven's sessions refuse `COMMENT ON`, so
+the adapter sends each model's comments as a separate one-shot query, which appears in the
+query history next to the run. On DuckLake you can read them back with `duckdb_tables()` and
+`duckdb_columns()` (in a workspace with no scoped catalog), but DuckHaven's table API does
+not return them.
+
 ### Views (DuckLake)
 
 A view model is built with `create or replace view`, and a model can change between `view`,

@@ -220,6 +220,7 @@ def _render(
         + (_MACROS_DIR / "seed.sql").read_text()
         + (_MACROS_DIR / "materializations/incremental_strategy/merge.sql").read_text()
         + (_MACROS_DIR / "materializations/snapshot.sql").read_text()
+        + (_MACROS_DIR / "persist_docs.sql").read_text()
         + extra
     )
     template = env.from_string(source)
@@ -464,3 +465,46 @@ def test_drop_schema_cascades_on_ducklake_to_reach_unlisted_views():
 def test_drop_unlisted_view_drops_only_a_view():
     rec = _render("duckhaven__drop_unlisted_view", _Relation())
     assert rec.statement_sql.strip() == 'drop view if exists "sales"."analytics"."people"'
+
+
+_DOCS = {
+    "description": "a table",
+    "columns": {"ID": {"description": "the id", "quote": False}},
+}
+
+
+def _docs(relation, **kwargs):
+    model = SimpleNamespace(**_DOCS)
+    return _render("duckhaven__persist_docs", relation, model, True, True, **kwargs)
+
+
+def test_persist_docs_sends_ducklake_comments_as_one_shot_queries():
+    rec = _docs(_Relation(), ducklake=True)
+    assert rec.statements == []
+    assert rec.one_shot == [
+        'comment on table "sales"."analytics"."people" is $c$a table$c$',
+        'comment on column "sales"."analytics"."people"."Id" is $c$the id$c$',
+    ]
+
+
+def test_persist_docs_sets_an_iceberg_table_comment_as_a_property():
+    rec = _docs(_Relation())
+    assert "set ('comment' = $c$a table$c$)" in rec.statement_sql
+    assert [sql.split()[:3] for sql in rec.one_shot] == [["comment", "on", "column"]]
+
+
+def test_persist_docs_skips_column_comments_on_a_ducklake_view():
+    view = _Relation()
+    view.type = "view"
+    rec = _docs(view, ducklake=True)
+    assert [sql.split()[:3] for sql in rec.one_shot] == [["comment", "on", "view"]]
+    assert "Column comments are skipped" in rec.warnings[0]
+
+
+def test_persist_docs_skips_an_iceberg_view_altogether():
+    view = _Relation()
+    view.type = "view"
+    rec = _docs(view)
+    assert rec.one_shot == []
+    assert rec.statements == []
+    assert "Iceberg" in rec.warnings[0]

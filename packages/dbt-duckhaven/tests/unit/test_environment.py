@@ -44,6 +44,7 @@ def test_handle_opens_a_connector_session_with_mapped_args(monkeypatch):
         "token": "dh_pat_x",
         "agent": "00000000-0000-0000-0000-000000000009",
         "catalog": "sales",
+        "mode": "session",
     }
 
 

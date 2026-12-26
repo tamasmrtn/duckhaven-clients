@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from dbt_common.contracts.constraints import ConstraintType
+from dbt_common.exceptions import DbtRuntimeError
 from packaging.version import Version
 
 from dbt.adapters.base.impl import ConstraintSupport, available
@@ -20,8 +21,10 @@ from dbt.adapters.capability import (
     Support,
 )
 from dbt.adapters.duckdb.column import DuckDBColumn
+from dbt.adapters.duckdb.connections import DuckDBConnectionManager
 from dbt.adapters.duckdb.impl import DuckDBAdapter
-from duckhaven_sql_connector import ProgrammingError
+from dbt.adapters.events.logging import AdapterLogger
+from duckhaven_sql_connector import Error, ProgrammingError
 
 from .connections import DuckHavenConnectionManager
 
@@ -31,6 +34,8 @@ from .connections import DuckHavenConnectionManager
 # `merge` on an agent that then dies with a raw binder error mid-run, after the temp table
 # was already built. Gate on the version that can actually serve the statement.
 DUCKHAVEN_MERGE_MIN_VERSION = "1.5.3"
+
+logger = AdapterLogger("DuckHaven")
 
 
 class DuckHavenAdapter(DuckDBAdapter):
@@ -95,6 +100,19 @@ class DuckHavenAdapter(DuckDBAdapter):
         if not relation or not relation.database:
             return False
         return self._catalog_type(relation.database) == "ducklake"
+
+    @available
+    def run_one_shot(self, sql: str) -> None:
+        """Run ``sql`` outside the dbt session, as a one-shot DuckHaven query.
+
+        DuckHaven's sessions refuse ``COMMENT ON``; its
+        one-shot queries run it.
+        """
+        logger.debug(f"DuckHaven one-shot query: {sql}")
+        try:
+            DuckDBConnectionManager.env().run_one_shot(sql)
+        except Error as exc:
+            raise DbtRuntimeError(str(exc)) from exc
 
     def valid_incremental_strategies(self) -> Sequence[str]:
         # `duckdb_version` is inherited from dbt-duckdb: a cached `select version()` against

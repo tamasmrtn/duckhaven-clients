@@ -7,6 +7,7 @@ rather than duplicates.
 
 import os
 
+import httpx
 import pytest
 from dbt.tests.util import get_connection, run_dbt
 
@@ -234,6 +235,22 @@ class TestRepeatedFullRefreshOnAScopedCatalog(TestRepeatedFullRefresh):
         return {**dbt_profile_target, "workspace": workspace, "catalog": catalog}
 
 
+_DOCUMENTED = """
+{{ config(materialized='table', persist_docs={'relation': true, 'columns': true}) }}
+select * from (values (3, 'a'), (1, 'a'), (2, 'a')) as t(id, grp)
+"""
+
+_DOCUMENTED_YML = """
+version: 2
+models:
+  - name: documented
+    description: "the table's description"
+    columns:
+      - name: id
+        description: "the id's description"
+"""
+
+
 def _is_ducklake(project, target) -> bool:
     # Asked of the server, not the adapter, so a test cannot skip because detection broke.
     with connect(
@@ -243,8 +260,41 @@ def _is_ducklake(project, target) -> bool:
     return any(c["name"] == project.database and c["kind"] == "ducklake" for c in catalogs)
 
 
+class TestDocsAndLayout:
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"documented.sql": _DOCUMENTED, "schema.yml": _DOCUMENTED_YML}
+
+    def test_persist_docs_writes_the_comments(self, project, dbt_profile_target):
+        run_dbt(["run"])
+
+        if _is_ducklake(project, dbt_profile_target):
+            table = project.run_sql(
+                "select comment from duckdb_tables() "
+                "where schema_name = '{schema}' and table_name = 'documented'",
+                fetch="one",
+            )
+            column = project.run_sql(
+                "select comment from duckdb_columns() where schema_name = '{schema}' "
+                "and table_name = 'documented' and column_name = 'id'",
+                fetch="one",
+            )
+            assert (table[0], column[0]) == ("the table's description", "the id's description")
+        else:
+            # DuckDB's own listings are unreliable for Iceberg; DuckHaven's are not.
+            detail = httpx.get(
+                f"{dbt_profile_target['host']}/api/workspaces/{dbt_profile_target['workspace']}"
+                f"/catalogs/{project.database}/schemas/{project.test_schema}/tables/documented",
+                headers={"Authorization": f"Bearer {dbt_profile_target['token']}"},
+                timeout=60,
+            ).json()
+            columns = {c["name"]: c["description"] for c in detail["columns"]}
+            assert detail["properties"]["comment"] == "the table's description"
+            assert columns["id"] == "the id's description"
+
+
 _SWITCHING = """
-{{ config(materialized=var('as', 'view')) }}
+{{ config(materialized=var('as', 'view'), persist_docs={'relation': true, 'columns': true}) }}
 select {{ var('value', 1) }} as id
 """
 
