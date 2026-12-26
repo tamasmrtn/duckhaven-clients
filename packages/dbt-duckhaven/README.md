@@ -59,6 +59,14 @@ you cannot run on.
 Materializations: **table, seed, incremental, ephemeral**, and **snapshots** (both the
 `timestamp` and `check` strategies). Generic and singular tests.
 
+### Rebuilding a table
+
+A `table` model on every run, and an incremental model on `--full-refresh`, is dropped and
+then created again under its own name. The usual dbt approach, building a copy and renaming
+it into place, does not work here: an Iceberg rename leaves the table at the copy's storage
+location, so the next rebuild collides with it. The cost is that **a failed rebuild leaves
+no table** until a later run succeeds.
+
 ### Incremental strategies
 
 `append`, `delete+insert`, `merge`, and `microbatch`.

@@ -5,6 +5,8 @@ verifies rows actually land in the Iceberg tables and that an incremental re-run
 rather than duplicates.
 """
 
+import os
+
 import pytest
 from dbt.tests.util import get_connection, run_dbt
 
@@ -195,3 +197,36 @@ class TestColumnTypeChange:
 
         rows = project.run_sql("select id, amount from {schema}.retyped order by id", fetch="all")
         assert rows == [(1, "10"), (2, "twenty")]
+
+
+_REFRESHED = """
+{{ config(materialized='incremental') }}
+select 1 as id
+"""
+
+
+class TestRepeatedFullRefresh:
+    """The second rebuild is the one that collided with the first on Iceberg."""
+
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"refreshed.sql": _REFRESHED}
+
+    def test_full_refresh_twice_over_an_existing_model(self, project):
+        run_dbt(["run"])
+        run_dbt(["run", "--full-refresh"])
+        run_dbt(["run", "--full-refresh"])
+
+        assert project.run_sql("select count(*) from {schema}.refreshed", fetch="one")[0] == 1
+
+
+class TestRepeatedFullRefreshOnAScopedCatalog(TestRepeatedFullRefresh):
+    """A full refresh listed indexes with duckdb_indexes(), which a scoped catalog refuses."""
+
+    @pytest.fixture(scope="class")
+    def dbt_profile_target(self, dbt_profile_target):
+        workspace = os.environ.get("DUCKHAVEN_TEST_SCOPED_WORKSPACE")
+        catalog = os.environ.get("DUCKHAVEN_TEST_SCOPED_CATALOG")
+        if not (workspace and catalog):
+            pytest.skip("set DUCKHAVEN_TEST_SCOPED_WORKSPACE/CATALOG to run this")
+        return {**dbt_profile_target, "workspace": workspace, "catalog": catalog}

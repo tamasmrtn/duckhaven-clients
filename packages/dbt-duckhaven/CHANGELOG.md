@@ -10,9 +10,16 @@ All notable changes to `dbt-duckhaven` are documented here. The format follows
 
 - With `dbt-duckdb` 1.12, a statement's response reads `OK <rows>` instead of `OK`, and
   `run_results.json` records `rows_affected`.
+- `--full-refresh` of an incremental model now drops the table and creates it again, as
+  `table` models already do, where it used to build a copy and rename it into place. A
+  failed rebuild leaves no table until a later run succeeds.
 
 ### Fixed
 
+- `--full-refresh` of an incremental model failed on a workspace with any scoped catalog
+  attached (``[403] `duckdb_indexes()` cannot be called``).
+- The second `--full-refresh` of an incremental model on an Iceberg catalog failed with a
+  storage location conflict.
 - Works with `dbt-duckdb` 1.12, which is allowed by this package's version range. With it,
   every profile failed to load (`'DuckHavenCredentials' object has no attribute 'remote'`).
 - A column type change under `on_schema_change: sync_all_columns` now works on Iceberg,
