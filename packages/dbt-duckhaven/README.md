@@ -56,8 +56,8 @@ you cannot run on.
 
 ## What works
 
-Materializations: **table, seed, incremental, ephemeral**, and **snapshots** (both the
-`timestamp` and `check` strategies). Generic and singular tests.
+Materializations: **table, seed, incremental, ephemeral**, **view** (on DuckLake catalogs),
+and **snapshots** (both the `timestamp` and `check` strategies). Generic and singular tests.
 
 ### Rebuilding a table
 
@@ -66,6 +66,12 @@ then created again under its own name. The usual dbt approach, building a copy a
 it into place, does not work here: an Iceberg rename leaves the table at the copy's storage
 location, so the next rebuild collides with it. The cost is that **a failed rebuild leaves
 no table** until a later run succeeds.
+
+### Views (DuckLake)
+
+A view model is built with `create or replace view`, and a model can change between `view`,
+`table` and `incremental` from one run to the next. DuckHaven's table listing does not
+include views, so `dbt docs generate` leaves them out of the catalog.
 
 ### Incremental strategies
 
@@ -98,8 +104,8 @@ tables add up across every microbatch model the thread runs, and a session has a
 
 ### Not supported (yet)
 
-- **`view` materialization** — DuckDB's Iceberg REST catalog does not implement
-  `CREATE VIEW`, so view models fail. Use `table` instead.
+- **`view` materialization on Iceberg catalogs** — DuckDB cannot rename or replace a view
+  there, so a view model builds once and fails on every run after. Use `table` instead.
 - **Python models** — DuckHaven agents execute SQL only; a Python model fails clearly.
 - **Re-running `dbt seed` over an existing seed, on an older server** — dbt's seed reset
   emits `TRUNCATE TABLE`. DuckHaven's statement policy admits it, but only since the
@@ -116,13 +122,11 @@ tables add up across every microbatch model the thread runs, and a session has a
 
 ### DuckLake catalogs
 
-A DuckHaven catalog is either Iceberg (Polaris) or [DuckLake](https://ducklake.select); the
-notes on this page about Iceberg (merge-on-read, `TRUNCATE`, the missing `CREATE VIEW`)
-describe Iceberg catalogs. The adapter's functional and end-to-end suites — basic,
-incremental, snapshot, seed and run/test — also pass unchanged against a DuckLake catalog
-(checked against an unreleased DuckHaven server). That is the extent of what has been
-verified: the Iceberg-specific caveats above were not re-characterised for DuckLake, and the
-`view` materialization in particular was not exercised there.
+A DuckHaven catalog is either Iceberg (Polaris) or [DuckLake](https://ducklake.select). The
+notes on this page about Iceberg (merge-on-read, `TRUNCATE`, views) describe Iceberg
+catalogs. The adapter reads a catalog's kind from DuckHaven's workspace metadata, which
+needs **DuckHaven 0.9.0 or newer**; against an older server every catalog is treated as
+Iceberg. The adapter's functional and end-to-end suites pass against both kinds.
 
 ### Model constraints
 

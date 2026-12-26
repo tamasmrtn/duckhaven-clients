@@ -21,6 +21,7 @@ from dbt.adapters.capability import (
 )
 from dbt.adapters.duckdb.column import DuckDBColumn
 from dbt.adapters.duckdb.impl import DuckDBAdapter
+from duckhaven_sql_connector import ProgrammingError
 
 from .connections import DuckHavenConnectionManager
 
@@ -56,15 +57,44 @@ class DuckHavenAdapter(DuckDBAdapter):
         }
     )
 
-    def _catalog_type(self, database: str) -> str | None:
-        """Report no catalog type, so dbt-duckdb keeps its default capabilities.
+    # ``{catalog: (kind, access_mode)}``, read on first use.
+    _catalogs: dict[str, tuple[str, str]] | None = None
 
-        dbt-duckdb reads the type from ``duckdb_databases()``, which is engine-side
-        enumeration and rejected on a workspace with any scoped catalog attached. It
-        only uses the answer to switch on behaviour for DuckDB-native, DuckLake and
-        MotherDuck catalogs. From 1.12 nearly every materialization asks.
+    def _workspace_catalogs(self) -> dict[str, tuple[str, str]]:
+        """The workspace's catalogs, from DuckHaven's metadata route.
+
+        Nothing in SQL can say this on every workspace: ``duckdb_databases()``, where
+        dbt-duckdb looks, is rejected once any scoped catalog is attached.
         """
-        return None
+        if self._catalogs is None:
+            connection = self.connections.get_if_exists()
+            if connection is None:
+                return {}
+            try:
+                # The schema filter only keeps the response small.
+                listed = connection.handle.metadata(schema=self.config.credentials.schema)
+            except ProgrammingError as exc:
+                if exc.status_code != 404:
+                    raise
+                listed = []  # DuckHaven older than 0.9.0 has no such route.
+            self._catalogs = {c["name"].casefold(): (c["kind"], c["access_mode"]) for c in listed}
+        return self._catalogs
+
+    def _catalog_type(self, database: str) -> str | None:
+        """``"ducklake"`` for a DuckLake catalog, else ``None``.
+
+        dbt-duckdb switches behaviour on this. An Iceberg catalog has no type of its own
+        there, so it keeps the default capabilities.
+        """
+        kind, _ = self._workspace_catalogs().get(database.casefold(), (None, None))
+        return "ducklake" if kind == "ducklake" else None
+
+    @available
+    def is_ducklake(self, relation) -> bool:
+        # dbt-duckdb reads this off the profile's attachments, and there are none here.
+        if not relation or not relation.database:
+            return False
+        return self._catalog_type(relation.database) == "ducklake"
 
     def valid_incremental_strategies(self) -> Sequence[str]:
         # `duckdb_version` is inherited from dbt-duckdb: a cached `select version()` against

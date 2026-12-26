@@ -22,6 +22,8 @@
 
   {%- if existing_relation is not none %}
     {{ adapter.drop_relation(existing_relation) }}
+  {%- else %}
+    {%- do duckhaven__drop_unlisted_view(target_relation) %}
   {%- endif %}
 
   {% call statement('main') -%}

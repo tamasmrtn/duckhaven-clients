@@ -116,7 +116,9 @@
   reads DuckHaven's REST browse endpoint, which filters by grant.
 #}
 {% macro duckhaven__drop_schema(relation) -%}
-  {%- if execute -%}
+  {#- DuckLake takes CASCADE, which also reaches the views that no listing names. -#}
+  {%- set cascade = execute and adapter.is_ducklake(relation) -%}
+  {%- if execute and not cascade -%}
     {%- for row in adapter.list_relation_names(relation.database, relation.schema) -%}
       {%- set kind = 'view' if row['table_type'] == 'VIEW' else 'table' -%}
       {%- call statement('drop_' ~ loop.index) -%}
@@ -125,7 +127,7 @@
     {%- endfor -%}
   {%- endif -%}
   {%- call statement('drop_schema') -%}
-    drop schema if exists {{ relation.without_identifier() }}
+    drop schema if exists {{ relation.without_identifier() }}{{ ' cascade' if cascade }}
   {%- endcall -%}
 {%- endmacro %}
 
@@ -159,4 +161,15 @@
     alter table {{ relation.render() }} drop column {{ adapter.quote(column_name) }};
     alter table {{ relation.render() }} rename column {{ adapter.quote(tmp_column) }} to {{ adapter.quote(column_name) }}
   {% endcall %}
+{%- endmacro %}
+
+
+{#
+  DuckHaven's table listing has no views, so dbt cannot see one that holds the name a table
+  is about to take. Dropping it blind is safe: this runs only when no table is listed there.
+#}
+{% macro duckhaven__drop_unlisted_view(relation) -%}
+  {%- call statement('drop_unlisted_view', auto_begin=False) -%}
+    drop view if exists {{ relation }}
+  {%- endcall -%}
 {%- endmacro %}

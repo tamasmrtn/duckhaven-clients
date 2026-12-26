@@ -10,6 +10,8 @@ import os
 import pytest
 from dbt.tests.util import get_connection, run_dbt
 
+from duckhaven_sql_connector import connect
+
 _SEED = """id,name
 1,alice
 2,bob
@@ -230,3 +232,42 @@ class TestRepeatedFullRefreshOnAScopedCatalog(TestRepeatedFullRefresh):
         if not (workspace and catalog):
             pytest.skip("set DUCKHAVEN_TEST_SCOPED_WORKSPACE/CATALOG to run this")
         return {**dbt_profile_target, "workspace": workspace, "catalog": catalog}
+
+
+def _is_ducklake(project, target) -> bool:
+    # Asked of the server, not the adapter, so a test cannot skip because detection broke.
+    with connect(
+        host=target["host"], workspace=target["workspace"], token=target["token"], mode="auto"
+    ) as connection:
+        catalogs = connection.metadata(schema=project.test_schema)
+    return any(c["name"] == project.database and c["kind"] == "ducklake" for c in catalogs)
+
+
+_SWITCHING = """
+{{ config(materialized=var('as', 'view')) }}
+select {{ var('value', 1) }} as id
+"""
+
+
+class TestDuckLakeViews:
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"switching.sql": _SWITCHING}
+
+    def test_views_rebuild_and_switch_with_tables(self, project, dbt_profile_target):
+        if not _is_ducklake(project, dbt_profile_target):
+            pytest.skip("Iceberg catalogs do not support dbt views")
+
+        for materialized, value in [
+            ("view", 1),
+            ("view", 2),
+            ("table", 3),
+            ("view", 4),
+            ("incremental", 5),
+        ]:
+            run_dbt(["run", "--vars", f"{{as: {materialized}, value: {value}}}"])
+            row = project.run_sql("select id from {schema}.switching", fetch="one")
+            assert row[0] == value, materialized
+
+        # DuckHaven's listing names no views, so dropping the schema has to reach them anyway.
+        run_dbt(["run", "--vars", "{as: view}", "--full-refresh"])

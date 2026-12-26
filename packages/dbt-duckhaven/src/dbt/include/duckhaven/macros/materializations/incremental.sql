@@ -12,7 +12,9 @@
 {% materialization incremental, adapter='duckhaven', supported_languages=['sql'] %}
 
   {%- set existing_relation = load_cached_relation(this) -%}
-  {%- if existing_relation is not none and (should_full_refresh() or existing_relation.is_view) -%}
+  {%- if existing_relation is none -%}
+    {%- do duckhaven__drop_unlisted_view(this) -%}
+  {%- elif should_full_refresh() or existing_relation.is_view -%}
     {%- do adapter.drop_relation(existing_relation) -%}
   {%- endif -%}
 
