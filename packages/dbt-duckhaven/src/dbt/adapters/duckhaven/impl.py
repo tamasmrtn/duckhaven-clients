@@ -56,6 +56,16 @@ class DuckHavenAdapter(DuckDBAdapter):
         }
     )
 
+    def _catalog_type(self, database: str) -> str | None:
+        """Report no catalog type, so dbt-duckdb keeps its default capabilities.
+
+        dbt-duckdb reads the type from ``duckdb_databases()``, which is engine-side
+        enumeration and rejected on a workspace with any scoped catalog attached. It
+        only uses the answer to switch on behaviour for DuckDB-native, DuckLake and
+        MotherDuck catalogs. From 1.12 nearly every materialization asks.
+        """
+        return None
+
     def valid_incremental_strategies(self) -> Sequence[str]:
         # `duckdb_version` is inherited from dbt-duckdb: a cached `select version()` against
         # the agent, so this reflects the compute actually serving the statements.

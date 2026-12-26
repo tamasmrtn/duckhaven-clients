@@ -141,3 +141,14 @@
     drop {{ relation.type }} if exists {{ relation }}
   {%- endcall -%}
 {%- endmacro %}
+
+
+{#
+  dbt-duckdb 1.12 changes a column's type with a single ALTER COLUMN ... TYPE, to get round a
+  limit on DuckDB's own catalogs inside a transaction. This adapter runs without
+  transactions, and the Iceberg spec only promotes a type in place for a few widenings, so
+  keep dbt-core's add, copy, drop and rename.
+#}
+{% macro duckhaven__alter_column_type(relation, column_name, new_column_type) -%}
+  {% do default__alter_column_type(relation, column_name, new_column_type) %}
+{%- endmacro %}

@@ -52,6 +52,12 @@ class DuckHavenCredentials(DuckDBCredentials):
         # local DuckDB file here. Map ``catalog`` onto dbt's ``database`` and set a
         # sentinel path so inherited code that reads ``path`` stays happy.
         data = Credentials.__pre_deserialize__(data)
+        # Checked on the raw profile: dbt-duckdb 1.12 removed the field, so it would
+        # otherwise be ignored without a word.
+        if data.get("remote") is not None:
+            raise DbtRuntimeError(
+                "dbt-duckhaven does not use 'remote'; it routes through the DuckHaven API"
+            )
         if data.get("catalog") and not data.get("database"):
             data["database"] = data["catalog"]
         data.setdefault("path", ":memory:")
@@ -63,8 +69,4 @@ class DuckHavenCredentials(DuckDBCredentials):
         if not (self.host and self.workspace and self.token and self.catalog):
             raise DbtRuntimeError(
                 "dbt-duckhaven requires 'host', 'workspace', 'token', and 'catalog' in profiles.yml"
-            )
-        if self.remote is not None:
-            raise DbtRuntimeError(
-                "dbt-duckhaven does not use 'remote'; it routes through the DuckHaven API"
             )

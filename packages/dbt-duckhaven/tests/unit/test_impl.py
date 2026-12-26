@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from dbt.adapters.base.impl import ConstraintSupport
 from dbt.adapters.capability import Capability, Support
+from dbt.adapters.duckhaven.credentials import DuckHavenCredentials
 from dbt.adapters.duckhaven.impl import DuckHavenAdapter
 from dbt_common.contracts.constraints import ConstraintType
 from packaging.version import Version
@@ -36,6 +37,28 @@ def test_does_not_advertise_concurrent_microbatch():
     # commit to the same Iceberg table, so batches must stay serial.
     support = DuckHavenAdapter._capabilities[Capability.MicrobatchConcurrency].support
     assert support == Support.NotImplemented
+
+
+def test_catalog_capabilities_are_resolved_without_querying_the_engine():
+    # dbt-duckdb reads the catalog type from duckdb_databases(), which is rejected on a
+    # workspace with any scoped catalog attached. The adapter must not send that query.
+    def execute(*args, **kwargs):
+        raise AssertionError(f"queried the engine: {args}")
+
+    credentials = DuckHavenCredentials.from_dict(
+        {
+            "host": "https://dh.internal",
+            "workspace": "analytics",
+            "token": "dh_pat_x",
+            "catalog": "sales",
+            "schema": "analytics",
+        }
+    )
+    adapter = object.__new__(DuckHavenAdapter)
+    adapter.config = SimpleNamespace(credentials=credentials)
+    adapter.execute = execute
+
+    assert adapter.catalog_supports_foreign_keys("sales") is False
 
 
 def test_merge_and_microbatch_enabled_on_iceberg_capable_agent():
