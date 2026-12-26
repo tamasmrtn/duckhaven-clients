@@ -15,8 +15,10 @@ All notable changes to `dbt-duckhaven` are documented here. The format follows
 
 - Works with `dbt-duckdb` 1.12, which is allowed by this package's version range. With it,
   every profile failed to load (`'DuckHavenCredentials' object has no attribute 'remote'`).
-  The adapter also keeps changing a column's type by copying the column, rather than taking
-  up 1.12's `ALTER COLUMN … TYPE`.
+- A column type change under `on_schema_change: sync_all_columns` now works on Iceberg,
+  where it failed with `CASCADE is not implemented for Iceberg table DROP COLUMN`. The
+  column is still copied rather than altered in place, as `dbt-duckdb` 1.12 would do,
+  because an in-place change only allows widenings such as `INTEGER` to `BIGINT`.
 - No longer queries `duckdb_databases()` to work out what a catalog supports. DuckHaven
   rejects that query on a workspace with any scoped catalog attached, and `dbt-duckdb`
   has sent it since 1.11.1.

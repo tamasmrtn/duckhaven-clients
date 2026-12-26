@@ -170,3 +170,28 @@ class TestDuckHavenEndToEnd:
             "select count(*) from {schema}.people_snap where dbt_valid_to is not null", fetch="one"
         )
         assert closed[0] == 1
+
+
+# The second run changes `amount` from INTEGER to VARCHAR. Neither Iceberg nor DuckLake can
+# alter that in place, so the adapter has to copy the column.
+_RETYPE = """
+{{ config(materialized='incremental', on_schema_change='sync_all_columns') }}
+{% if is_incremental() %}
+select 2 as id, 'twenty' as amount
+{% else %}
+select 1 as id, 10 as amount
+{% endif %}
+"""
+
+
+class TestColumnTypeChange:
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"retyped.sql": _RETYPE}
+
+    def test_sync_all_columns_changes_a_column_type(self, project):
+        run_dbt(["run"])
+        run_dbt(["run"])
+
+        rows = project.run_sql("select id, amount from {schema}.retyped order by id", fetch="all")
+        assert rows == [(1, "10"), (2, "twenty")]

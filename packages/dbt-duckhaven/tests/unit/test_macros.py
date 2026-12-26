@@ -150,9 +150,6 @@ def _render(
             "default__snapshot_merge_sql": lambda *a: recorder.record(
                 "default__snapshot_merge_sql", *a
             ),
-            "default__alter_column_type": lambda *a: recorder.record(
-                "default__alter_column_type", *a
-            ),
             # Mirrors dbt-duckdb's normalize_incremental_predicates: none -> [], a bare
             # string -> [string], a sequence -> list.
             "normalize_incremental_predicates": lambda p: (
@@ -385,8 +382,14 @@ def test_snapshot_staging_table_is_a_local_temp_table():
     assert rec.returned == "TEMP_RELATION"
 
 
-def test_alter_column_type_keeps_the_copy_based_default():
-    """dbt-duckdb 1.12 alters the type in place, which Iceberg only allows for a few
-    widenings."""
-    rec = _render("duckhaven__alter_column_type", "RELATION", "total", "VARCHAR")
-    assert rec.calls == [("default__alter_column_type", "RELATION", "total", "VARCHAR")]
+def test_alter_column_type_copies_the_column_without_cascade():
+    """An in-place ALTER only widens, and Iceberg refuses DROP COLUMN ... CASCADE."""
+    rec = _render("duckhaven__alter_column_type", _Relation(), "total", "VARCHAR")
+    steps = [step.strip() for step in rec.statement_sql.split(";")]
+    table = '"sales"."analytics"."people"'
+    assert steps == [
+        f'alter table {table} add column "total__dbt_alter" VARCHAR',
+        f'update {table} set "total__dbt_alter" = "total"',
+        f'alter table {table} drop column "total"',
+        f'alter table {table} rename column "total__dbt_alter" to "total"',
+    ]
