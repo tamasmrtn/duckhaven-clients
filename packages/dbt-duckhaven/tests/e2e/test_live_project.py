@@ -328,5 +328,5 @@ class TestDuckLakeViews:
             row = project.run_sql("select id from {schema}.switching", fetch="one")
             assert row[0] == value, materialized
 
-        # DuckHaven's listing names no views, so dropping the schema has to reach them anyway.
+        # An older server lists no views, so dropping the schema has to reach them anyway.
         run_dbt(["run", "--vars", "{as: view}", "--full-refresh"])

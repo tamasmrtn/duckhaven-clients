@@ -2,9 +2,9 @@
   View materialization for DuckLake catalogs.
 
   dbt's view materialization swaps a `__dbt_tmp` view into place by renaming, which fails on
-  DuckLake from the second run on. DuckLake replaces a view in one statement, which also
-  matters because DuckHaven's table listing has no views: dbt cannot tell whether one is
-  already there.
+  DuckLake from the second run on. DuckLake replaces a view in one statement, so an existing
+  view is left in place for `create or replace` to swap. An older DuckHaven server lists no
+  views, so dbt may not know that one is there, which the same statement covers.
 
   Iceberg catalogs keep the inherited behaviour (dbt-duckdb 1.12's materialization, or
   dbt-core's on 1.11).
@@ -25,8 +25,8 @@
 
   {{ run_hooks(pre_hooks) }}
 
-  {#- Only tables are listed, so a relation found here is one being turned into a view. -#}
-  {%- if existing_relation is not none %}
+  {#- Only a table being turned into a view has to make way. -#}
+  {%- if existing_relation is not none and not existing_relation.is_view %}
     {{ adapter.drop_relation(existing_relation) }}
   {%- endif %}
 

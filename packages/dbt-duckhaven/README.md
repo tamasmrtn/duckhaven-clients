@@ -100,8 +100,11 @@ both options are ignored with a warning.
 ### Views (DuckLake)
 
 A view model is built with `create or replace view`, and a model can change between `view`,
-`table` and `incremental` from one run to the next. DuckHaven's table listing does not
-include views, so `dbt docs generate` leaves them out of the catalog.
+`table` and `incremental` from one run to the next.
+
+`dbt docs generate` lists views when the DuckHaven server does; an older server lists tables
+only. A view it cannot describe, such as one whose table lost a column, is left out with a
+warning.
 
 ### Incremental strategies
 
