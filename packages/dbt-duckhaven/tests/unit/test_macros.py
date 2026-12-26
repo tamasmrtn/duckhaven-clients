@@ -18,6 +18,7 @@ rendered block body to a Python recorder. Everything else is a plain global stub
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import jinja2
 import pytest
@@ -56,7 +57,11 @@ class _Adapter:
         recorder: _Recorder,
         relations: list[dict] | None = None,
         schemas: list[str] | None = None,
+        ducklake: bool = False,
+        scoped: bool = False,
     ) -> None:
+        self._ducklake = ducklake
+        self._scoped = scoped
         self._recorder = recorder
         self._relations = relations or []
         self._schemas = schemas or []
@@ -64,6 +69,21 @@ class _Adapter:
     @staticmethod
     def quote(value: str) -> str:
         return f'"{value}"'
+
+    def is_ducklake(self, relation):
+        return self._ducklake
+
+    def workspace_has_scoped_catalog(self):
+        return self._scoped
+
+    def run_one_shot(self, sql):
+        self._recorder.one_shot.append(sql)
+
+    def warn_once(self, msg):
+        self._recorder.warnings.append(msg)
+
+    def get_columns_in_relation(self, relation):
+        return [SimpleNamespace(name="Id"), SimpleNamespace(name="name")]
 
     def add_query(self, sql, bindings=None, abridge_sql_log=False):
         self._recorder.queries.append((str(sql), list(bindings or [])))
@@ -94,6 +114,16 @@ class _Config:
     def get(self, name, default=None):
         return self._values.get(name, default)
 
+    def persist_relation_docs(self):
+        return True
+
+    def persist_column_docs(self):
+        return True
+
+
+class _Return(Exception):
+    """dbt's ``return`` ends the macro; the stub has to as well."""
+
 
 class _Recorder:
     def __init__(self) -> None:
@@ -107,6 +137,11 @@ class _Recorder:
         # (database, schemas) pairs adapter.get_catalog_rows was asked for.
         self.catalog_requested: list[tuple[str, list[str]]] = []
         self.returned = None
+        self.rendered = ""
+        self.one_shot: list[str] = []
+        self.warnings: list[str] = []
+        # keyword arguments of the last delegated create_table_as.
+        self.kwargs: dict = {}
 
     @property
     def statement_sql(self) -> str:
@@ -119,7 +154,15 @@ class _Recorder:
 
 
 def _render(
-    macro: str, *args, run_query_rows=None, config=None, relations=None, schemas=None
+    macro: str,
+    *args,
+    run_query_rows=None,
+    config=None,
+    relations=None,
+    schemas=None,
+    ducklake=False,
+    scoped=False,
+    extra="",
 ) -> _Recorder:
     """Render one macro and return the recorder holding the SQL it emitted."""
     recorder = _Recorder()
@@ -128,6 +171,14 @@ def _render(
     def _raise_compiler_error(msg):
         raise _CompilerError(str(msg))
 
+    def _return(value):
+        recorder.returned = value
+        raise _Return
+
+    def _duckdb_create_table_as(*args, **kwargs):
+        recorder.kwargs = kwargs
+        return recorder.record("duckdb__create_table_as", *args)
+
     env.globals.update(
         {
             "_record_statement": lambda name, sql: recorder.statements.append((name, str(sql))),
@@ -135,8 +186,11 @@ def _render(
             "run_query": lambda sql: run_query_rows or [],
             "load_result": lambda name: type("R", (), {"table": "COLUMNS_TABLE"}),
             "sql_convert_columns_in_relation": lambda table: table,
-            "return": lambda value: setattr(recorder, "returned", value) or "",
-            "adapter": _Adapter(recorder, relations, schemas),
+            "return": _return,
+            "adapter": _Adapter(recorder, relations, schemas, ducklake, scoped),
+            "duckdb__create_table_as": _duckdb_create_table_as,
+            "duckdb_escape_comment": lambda comment: f"$c${comment}$c$",
+            "validate_doc_columns": lambda relation, columns, existing: columns,
             "this": _Relation(),
             "config": _Config(config),
             "exceptions": type(
@@ -166,9 +220,15 @@ def _render(
         + (_MACROS_DIR / "seed.sql").read_text()
         + (_MACROS_DIR / "materializations/incremental_strategy/merge.sql").read_text()
         + (_MACROS_DIR / "materializations/snapshot.sql").read_text()
+        + (_MACROS_DIR / "persist_docs.sql").read_text()
+        + extra
     )
     template = env.from_string(source)
-    getattr(template.module, macro)(*args)
+    try:
+        rendered = getattr(template.module, macro)(*args)
+    except _Return:
+        return recorder
+    recorder.rendered = str(rendered)
     return recorder
 
 
@@ -393,3 +453,93 @@ def test_alter_column_type_copies_the_column_without_cascade():
         f'alter table {table} drop column "total"',
         f'alter table {table} rename column "total__dbt_alter" to "total"',
     ]
+
+
+def test_drop_schema_cascades_on_ducklake_to_reach_unlisted_views():
+    rec = _render("duckhaven__drop_schema", _Relation(), ducklake=True)
+    assert [name for name, _ in rec.statements] == ["drop_schema"]
+    assert rec.statement_sql.strip().endswith("cascade")
+    assert rec.listed == []
+
+
+def test_drop_unlisted_view_drops_only_a_view():
+    rec = _render("duckhaven__drop_unlisted_view", _Relation())
+    assert rec.statement_sql.strip() == 'drop view if exists "sales"."analytics"."people"'
+
+
+def _render_create(partitioned_by=None, sorted_by=None, **render_kwargs):
+    # Keyword arguments reach the macro the way dbt-duckdb's create_table_as passes them.
+    macro = (
+        "{% macro call_create(temporary, relation, code) %}"
+        "{{ duckhaven__create_table_as(temporary, relation, code, 'sql',"
+        f" partitioned_by={partitioned_by!r}, sorted_by={sorted_by!r}) }}}}"
+        "{% endmacro %}"
+    )
+    return _render("call_create", False, _Relation(), "select 1", extra=macro, **render_kwargs)
+
+
+def test_create_table_without_a_layout_is_left_to_dbt_duckdb():
+    rec = _render_create(ducklake=True)
+    assert rec.calls[0][0] == "duckdb__create_table_as"
+    assert rec.statements == []
+    assert rec.one_shot == []
+
+
+def test_create_table_sets_the_layout_before_loading_it():
+    rec = _render_create("grp", '"id"', ducklake=True)
+    assert [name for name, _ in rec.statements] == ["create_empty_table", "set_partitioned_by"]
+    create, partition = (sql for _, sql in rec.statements)
+    assert "limit 0" in create
+    assert "set partitioned by (grp)" in partition
+    assert rec.one_shot == ['alter table "sales"."analytics"."people" set sorted by ("id")']
+    assert rec.rendered.split()[:2] == ["insert", "into"]
+
+
+def test_create_table_ignores_sorted_by_next_to_a_scoped_catalog():
+    rec = _render_create(None, '"id"', ducklake=True, scoped=True)
+    assert rec.one_shot == []
+    assert rec.kwargs["sorted_by"] is None
+    assert "scoped catalog" in rec.warnings[0]
+
+
+_DOCS = {
+    "description": "a table",
+    "columns": {"ID": {"description": "the id", "quote": False}},
+}
+
+
+def _docs(relation, **kwargs):
+    model = SimpleNamespace(**_DOCS)
+    return _render("duckhaven__persist_docs", relation, model, True, True, **kwargs)
+
+
+def test_persist_docs_sends_ducklake_comments_as_one_shot_queries():
+    rec = _docs(_Relation(), ducklake=True)
+    assert rec.statements == []
+    assert rec.one_shot == [
+        'comment on table "sales"."analytics"."people" is $c$a table$c$',
+        'comment on column "sales"."analytics"."people"."Id" is $c$the id$c$',
+    ]
+
+
+def test_persist_docs_sets_an_iceberg_table_comment_as_a_property():
+    rec = _docs(_Relation())
+    assert "set ('comment' = $c$a table$c$)" in rec.statement_sql
+    assert [sql.split()[:3] for sql in rec.one_shot] == [["comment", "on", "column"]]
+
+
+def test_persist_docs_skips_column_comments_on_a_ducklake_view():
+    view = _Relation()
+    view.type = "view"
+    rec = _docs(view, ducklake=True)
+    assert [sql.split()[:3] for sql in rec.one_shot] == [["comment", "on", "view"]]
+    assert "Column comments are skipped" in rec.warnings[0]
+
+
+def test_persist_docs_skips_an_iceberg_view_altogether():
+    view = _Relation()
+    view.type = "view"
+    rec = _docs(view)
+    assert rec.one_shot == []
+    assert rec.statements == []
+    assert "Iceberg" in rec.warnings[0]

@@ -116,7 +116,9 @@
   reads DuckHaven's REST browse endpoint, which filters by grant.
 #}
 {% macro duckhaven__drop_schema(relation) -%}
-  {%- if execute -%}
+  {#- DuckLake takes CASCADE, which also reaches the views that no listing names. -#}
+  {%- set cascade = execute and adapter.is_ducklake(relation) -%}
+  {%- if execute and not cascade -%}
     {%- for row in adapter.list_relation_names(relation.database, relation.schema) -%}
       {%- set kind = 'view' if row['table_type'] == 'VIEW' else 'table' -%}
       {%- call statement('drop_' ~ loop.index) -%}
@@ -125,7 +127,7 @@
     {%- endfor -%}
   {%- endif -%}
   {%- call statement('drop_schema') -%}
-    drop schema if exists {{ relation.without_identifier() }}
+    drop schema if exists {{ relation.without_identifier() }}{{ ' cascade' if cascade }}
   {%- endcall -%}
 {%- endmacro %}
 
@@ -159,4 +161,87 @@
     alter table {{ relation.render() }} drop column {{ adapter.quote(column_name) }};
     alter table {{ relation.render() }} rename column {{ adapter.quote(tmp_column) }} to {{ adapter.quote(column_name) }}
   {% endcall %}
+{%- endmacro %}
+
+
+{#
+  DuckHaven's table listing has no views, so dbt cannot see one that holds the name a table
+  is about to take. Dropping it blind is safe: this runs only when no table is listed there.
+#}
+{% macro duckhaven__drop_unlisted_view(relation) -%}
+  {%- call statement('drop_unlisted_view', auto_begin=False) -%}
+    drop view if exists {{ relation }}
+  {%- endcall -%}
+{%- endmacro %}
+
+
+{#
+  partitioned_by / sorted_by. Both only affect rows written after they are set, so the table
+  is created empty, altered, then filled. Sort order goes through a one-shot query because
+  DuckHaven's sessions refuse it, and DuckHaven refuses it altogether next to a scoped
+  catalog. The returned insert is left for the caller's `main` statement to run.
+#}
+{% macro duckhaven__create_table_as(temporary, relation, compiled_code, language='sql') -%}
+  {%- set partitioned_by = kwargs.get('partitioned_by') -%}
+  {%- set sorted_by = kwargs.get('sorted_by') -%}
+  {%- if sorted_by and adapter.workspace_has_scoped_catalog() -%}
+    {%- do adapter.warn_once(
+      "sorted_by/sort_by is ignored: DuckHaven cannot set a sort order in a workspace "
+      ~ "that has a scoped catalog attached"
+    ) -%}
+    {%- set sorted_by = none -%}
+  {%- endif -%}
+
+  {%- if temporary or not (partitioned_by or sorted_by) -%}
+    {%- do kwargs.update({'sorted_by': sorted_by}) -%}
+    {{ return(duckdb__create_table_as(temporary, relation, compiled_code, language, **kwargs)) }}
+  {%- endif -%}
+
+  {%- set contract = config.get('contract') -%}
+  {%- set enforced = contract and contract.enforced -%}
+  {%- set table_options = kwargs.get('table_options') -%}
+  {#- dbt-duckdb 1.12 builds these from `table_properties`; 1.11 has no such macro. -#}
+  {%- if table_options is none and duckdb__get_create_table_options is defined -%}
+    {%- set table_options = duckdb__get_create_table_options(relation, temporary, partitioned_by) -%}
+  {%- endif -%}
+  {%- set table_options = table_options or '' -%}
+  {%- set sql_header = config.get('sql_header', none) -%}
+  {%- if enforced -%}
+    {{ get_assert_columns_equivalent(compiled_code) }}
+  {%- endif -%}
+
+  {%- call statement('create_empty_table', auto_begin=False) -%}
+    {{ sql_header if sql_header is not none }}
+    {% if enforced -%}
+      create table {{ relation }} {{ get_table_columns_and_constraints() }} {{ table_options }}
+    {%- else -%}
+      create table {{ relation }} {{ table_options }} as (
+        select * from (
+          {{ compiled_code }}
+        ) as model_subq
+        limit 0
+      )
+    {%- endif %}
+  {%- endcall -%}
+  {%- if partitioned_by -%}
+    {%- call statement('set_partitioned_by', auto_begin=False) -%}
+      alter table {{ relation }} set partitioned by ({{ partitioned_by }})
+    {%- endcall -%}
+  {%- endif -%}
+  {%- if sorted_by -%}
+    {%- do adapter.run_one_shot(
+      "alter table " ~ relation ~ " set sorted by (" ~ sorted_by ~ ")"
+    ) -%}
+  {%- endif -%}
+
+  {% if enforced -%}
+    insert into {{ relation }} {{ get_column_names() }} (
+      {{ get_select_subquery(compiled_code) }}
+    )
+  {%- else -%}
+    insert into {{ relation }}
+      select * from (
+        {{ compiled_code }}
+      ) as model_subq
+  {%- endif %}
 {%- endmacro %}

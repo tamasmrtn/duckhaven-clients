@@ -22,10 +22,16 @@
 
   {%- if existing_relation is not none %}
     {{ adapter.drop_relation(existing_relation) }}
+  {%- else %}
+    {%- do duckhaven__drop_unlisted_view(target_relation) %}
   {%- endif %}
 
+  {%- set partitioned_by = duckdb__get_partitioned_by(target_relation, false) -%}
+  {%- set sorted_by = duckdb__get_sorted_by(target_relation, false) -%}
+  {%- set build_sql = create_table_as(False, target_relation, compiled_code,
+        partitioned_by=partitioned_by, sorted_by=sorted_by) %}
   {% call statement('main') -%}
-    {{ create_table_as(False, target_relation, compiled_code) }}
+    {{ build_sql }}
   {%- endcall %}
 
   {{ run_hooks(post_hooks) }}

@@ -24,6 +24,13 @@ class DuckHavenEnvironment(Environment):
         super().__init__(creds)
 
     def handle(self):
+        return self._connect()
+
+    def run_one_shot(self, sql: str) -> None:
+        with self._connect(mode="auto") as connection:
+            connection.cursor().execute(sql)
+
+    def _connect(self, mode: str = "session"):
         creds: DuckHavenCredentials = self.creds  # type: ignore[assignment]
         # The connector's Connection is a DB-API handle: dbt drives it via
         # ``handle.cursor()`` → ``cursor.execute(sql, bindings)``.
@@ -41,6 +48,7 @@ class DuckHavenEnvironment(Environment):
             # Identify dbt to the server (User-Agent suffix) so a governed `dbt run` is
             # attributable, distinct from raw connector or BI-tool traffic.
             application=f"dbt-duckhaven/{_adapter_version}",
+            mode=mode,
         )
 
     def get_binding_char(self) -> str:

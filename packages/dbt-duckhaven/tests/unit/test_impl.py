@@ -1,14 +1,20 @@
 """Adapter-level overrides that correct dbt-duckdb defaults for a remote Iceberg backend."""
 
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 from dbt.adapters.base.impl import ConstraintSupport
 from dbt.adapters.capability import Capability, Support
+from dbt.adapters.duckdb.connections import DuckDBConnectionManager
+from dbt.adapters.duckhaven import environments
 from dbt.adapters.duckhaven.credentials import DuckHavenCredentials
 from dbt.adapters.duckhaven.impl import DuckHavenAdapter
 from dbt_common.contracts.constraints import ConstraintType
+from dbt_common.exceptions import DbtRuntimeError
 from packaging.version import Version
+
+from duckhaven_sql_connector import ProgrammingError
 
 
 def _adapter_on(duckdb_version: str):
@@ -45,6 +51,28 @@ def test_catalog_capabilities_are_resolved_without_querying_the_engine():
     def execute(*args, **kwargs):
         raise AssertionError(f"queried the engine: {args}")
 
+    adapter, _ = _adapter_listing(("sales", "iceberg_polaris", "open"))
+    adapter.execute = execute
+
+    assert adapter.catalog_supports_foreign_keys("sales") is False
+
+
+class _Handle:
+    """A connector connection answering ``metadata()``."""
+
+    def __init__(self, catalogs, error=None):
+        self.catalogs = catalogs
+        self.error = error
+        self.calls = []
+
+    def metadata(self, **filters):
+        self.calls.append(filters)
+        if self.error:
+            raise self.error
+        return [{"name": n, "kind": k, "access_mode": m} for n, k, m in self.catalogs]
+
+
+def _adapter_listing(*catalogs, error=None):
     credentials = DuckHavenCredentials.from_dict(
         {
             "host": "https://dh.internal",
@@ -54,11 +82,87 @@ def test_catalog_capabilities_are_resolved_without_querying_the_engine():
             "schema": "analytics",
         }
     )
+    handle = _Handle(catalogs, error)
+    connection = SimpleNamespace(handle=handle)
     adapter = object.__new__(DuckHavenAdapter)
     adapter.config = SimpleNamespace(credentials=credentials)
-    adapter.execute = execute
+    adapter.connections = SimpleNamespace(get_if_exists=lambda: connection)
+    return adapter, handle
 
-    assert adapter.catalog_supports_foreign_keys("sales") is False
+
+def _relation(database):
+    return SimpleNamespace(database=database)
+
+
+def test_a_ducklake_catalog_is_recognised_from_the_workspace_metadata():
+    adapter, handle = _adapter_listing(
+        ("lake", "ducklake", "open"), ("sales", "iceberg_polaris", "open")
+    )
+
+    assert adapter.is_ducklake(_relation("Lake")) is True
+    assert adapter.is_ducklake(_relation("sales")) is False
+    assert adapter.is_ducklake(_relation(None)) is False
+    # dbt-duckdb 1.12 picks a DuckLake catalog's capabilities from the same answer.
+    if hasattr(DuckHavenAdapter, "catalog_supports_rename"):
+        assert adapter.catalog_supports_rename(_relation("lake")) is False
+    # Read once, narrowed to the target schema so the answer stays small.
+    assert handle.calls == [{"schema": "analytics"}]
+
+
+def test_any_scoped_catalog_marks_the_workspace():
+    adapter, _ = _adapter_listing(("sales", "ducklake", "open"), ("hr", "ducklake", "scoped"))
+    assert adapter.workspace_has_scoped_catalog() is True
+
+    adapter, _ = _adapter_listing(("sales", "ducklake", "open"))
+    assert adapter.workspace_has_scoped_catalog() is False
+
+
+def test_a_server_without_the_metadata_route_reports_no_ducklake():
+    adapter, _ = _adapter_listing(error=ProgrammingError("not found", status_code=404))
+    assert adapter.is_ducklake(_relation("sales")) is False
+
+
+def test_a_refused_metadata_request_is_not_swallowed():
+    adapter, _ = _adapter_listing(error=ProgrammingError("forbidden", status_code=403))
+    with pytest.raises(ProgrammingError):
+        adapter.is_ducklake(_relation("sales"))
+
+
+def test_nothing_is_cached_before_there_is_a_connection():
+    adapter, handle = _adapter_listing(("sales", "ducklake", "open"))
+    connected = adapter.connections
+    adapter.connections = SimpleNamespace(get_if_exists=lambda: None)
+    assert adapter.is_ducklake(_relation("sales")) is False
+
+    adapter.connections = connected
+    assert adapter.is_ducklake(_relation("sales")) is True
+
+
+def test_a_one_shot_query_runs_on_a_connection_that_opens_no_session(monkeypatch):
+    opened = []
+    connection = MagicMock()
+    connection.__enter__.return_value = connection
+    monkeypatch.setattr(environments, "connect", lambda **kw: opened.append(kw) or connection)
+    adapter, _ = _adapter_listing()
+    environment = environments.DuckHavenEnvironment(adapter.config.credentials)
+
+    environment.run_one_shot("comment on table t is 'x'")
+
+    assert opened[0]["mode"] == "auto"
+    connection.cursor().execute.assert_called_once_with("comment on table t is 'x'")
+
+
+def test_a_refused_one_shot_query_fails_the_node(monkeypatch):
+    def refuse(sql):
+        raise ProgrammingError("Statement type Comment is not permitted", status_code=422)
+
+    monkeypatch.setattr(
+        DuckDBConnectionManager, "env", lambda: SimpleNamespace(run_one_shot=refuse)
+    )
+    adapter, _ = _adapter_listing()
+
+    with pytest.raises(DbtRuntimeError, match="not permitted"):
+        adapter.run_one_shot("comment on table t is 'x'")
 
 
 def test_merge_and_microbatch_enabled_on_iceberg_capable_agent():

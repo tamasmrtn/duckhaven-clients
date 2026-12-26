@@ -5,8 +5,13 @@ verifies rows actually land in the Iceberg tables and that an incremental re-run
 rather than duplicates.
 """
 
+import os
+
+import httpx
 import pytest
 from dbt.tests.util import get_connection, run_dbt
+
+from duckhaven_sql_connector import connect
 
 _SEED = """id,name
 1,alice
@@ -195,3 +200,133 @@ class TestColumnTypeChange:
 
         rows = project.run_sql("select id, amount from {schema}.retyped order by id", fetch="all")
         assert rows == [(1, "10"), (2, "twenty")]
+
+
+_REFRESHED = """
+{{ config(materialized='incremental') }}
+select 1 as id
+"""
+
+
+class TestRepeatedFullRefresh:
+    """The second rebuild is the one that collided with the first on Iceberg."""
+
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"refreshed.sql": _REFRESHED}
+
+    def test_full_refresh_twice_over_an_existing_model(self, project):
+        run_dbt(["run"])
+        run_dbt(["run", "--full-refresh"])
+        run_dbt(["run", "--full-refresh"])
+
+        assert project.run_sql("select count(*) from {schema}.refreshed", fetch="one")[0] == 1
+
+
+class TestRepeatedFullRefreshOnAScopedCatalog(TestRepeatedFullRefresh):
+    """A full refresh listed indexes with duckdb_indexes(), which a scoped catalog refuses."""
+
+    @pytest.fixture(scope="class")
+    def dbt_profile_target(self, dbt_profile_target):
+        workspace = os.environ.get("DUCKHAVEN_TEST_SCOPED_WORKSPACE")
+        catalog = os.environ.get("DUCKHAVEN_TEST_SCOPED_CATALOG")
+        if not (workspace and catalog):
+            pytest.skip("set DUCKHAVEN_TEST_SCOPED_WORKSPACE/CATALOG to run this")
+        return {**dbt_profile_target, "workspace": workspace, "catalog": catalog}
+
+
+_DOCUMENTED = """
+{{ config(materialized='table', partitioned_by='grp', sorted_by='id',
+          persist_docs={'relation': true, 'columns': true}) }}
+select * from (values (3, 'a'), (1, 'a'), (2, 'a')) as t(id, grp)
+"""
+
+_DOCUMENTED_YML = """
+version: 2
+models:
+  - name: documented
+    description: "the table's description"
+    columns:
+      - name: id
+        description: "the id's description"
+"""
+
+
+def _is_ducklake(project, target) -> bool:
+    # Asked of the server, not the adapter, so a test cannot skip because detection broke.
+    with connect(
+        host=target["host"], workspace=target["workspace"], token=target["token"], mode="auto"
+    ) as connection:
+        catalogs = connection.metadata(schema=project.test_schema)
+    return any(c["name"] == project.database and c["kind"] == "ducklake" for c in catalogs)
+
+
+class TestDocsAndLayout:
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"documented.sql": _DOCUMENTED, "schema.yml": _DOCUMENTED_YML}
+
+    def test_persist_docs_writes_the_comments(self, project, dbt_profile_target):
+        run_dbt(["run"])
+
+        if _is_ducklake(project, dbt_profile_target):
+            table = project.run_sql(
+                "select comment from duckdb_tables() "
+                "where schema_name = '{schema}' and table_name = 'documented'",
+                fetch="one",
+            )
+            column = project.run_sql(
+                "select comment from duckdb_columns() where schema_name = '{schema}' "
+                "and table_name = 'documented' and column_name = 'id'",
+                fetch="one",
+            )
+            assert (table[0], column[0]) == ("the table's description", "the id's description")
+        else:
+            # DuckDB's own listings are unreliable for Iceberg; DuckHaven's are not.
+            detail = httpx.get(
+                f"{dbt_profile_target['host']}/api/workspaces/{dbt_profile_target['workspace']}"
+                f"/catalogs/{project.database}/schemas/{project.test_schema}/tables/documented",
+                headers={"Authorization": f"Bearer {dbt_profile_target['token']}"},
+                timeout=60,
+            ).json()
+            columns = {c["name"]: c["description"] for c in detail["columns"]}
+            assert detail["properties"]["comment"] == "the table's description"
+            assert columns["id"] == "the id's description"
+
+    def test_sorted_by_orders_the_rows_on_ducklake(self, project, dbt_profile_target):
+        if not _is_ducklake(project, dbt_profile_target):
+            pytest.skip("sorted_by applies to DuckLake catalogs only")
+        run_dbt(["run"])
+
+        rows = project.run_sql("select id from {schema}.documented", fetch="all")
+        assert [row[0] for row in rows] == [1, 2, 3]
+
+
+_SWITCHING = """
+{{ config(materialized=var('as', 'view'), persist_docs={'relation': true, 'columns': true}) }}
+select {{ var('value', 1) }} as id
+"""
+
+
+class TestDuckLakeViews:
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"switching.sql": _SWITCHING}
+
+    def test_views_rebuild_and_switch_with_tables(self, project, dbt_profile_target):
+        if not _is_ducklake(project, dbt_profile_target):
+            pytest.skip("Iceberg catalogs do not support dbt views")
+
+        for materialized, value in [
+            ("view", 1),
+            ("view", 2),
+            ("table", 3),
+            ("view", 4),
+            ("incremental", 5),
+        ]:
+            run_dbt(["run", "--vars", f"{{as: {materialized}, value: {value}}}"])
+            row = project.run_sql("select id from {schema}.switching", fetch="one")
+            assert row[0] == value, materialized
+
+        # DuckHaven's listing names no views, so dropping the schema has to reach them anyway.
+        run_dbt(["run", "--vars", "{as: view}", "--full-refresh"])
