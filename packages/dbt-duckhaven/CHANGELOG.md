@@ -6,6 +6,11 @@ All notable changes to `dbt-duckhaven` are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- With `dbt-duckdb` 1.12, a statement's response reads `OK <rows>` instead of `OK`, and
+  `run_results.json` records `rows_affected`.
+
 ### Fixed
 
 - Works with `dbt-duckdb` 1.12, which is allowed by this package's version range. With it,
