@@ -144,11 +144,19 @@
 
 
 {#
-  dbt-duckdb 1.12 changes a column's type with a single ALTER COLUMN ... TYPE, to get round a
-  limit on DuckDB's own catalogs inside a transaction. This adapter runs without
-  transactions, and the Iceberg spec only promotes a type in place for a few widenings, so
-  keep dbt-core's add, copy, drop and rename.
+  Change a column's type by copying it: add, update, drop, rename. These are dbt-core's steps
+  without the CASCADE on the drop, which Iceberg refuses and which has nothing to cascade to
+  on either catalog format.
+
+  dbt-duckdb 1.12 issues a single ALTER COLUMN ... TYPE instead. Iceberg and DuckLake both
+  refuse that for anything but a widening, such as INTEGER to VARCHAR.
 #}
 {% macro duckhaven__alter_column_type(relation, column_name, new_column_type) -%}
-  {% do default__alter_column_type(relation, column_name, new_column_type) %}
+  {%- set tmp_column = column_name + "__dbt_alter" -%}
+  {% call statement('alter_column_type') %}
+    alter table {{ relation.render() }} add column {{ adapter.quote(tmp_column) }} {{ new_column_type }};
+    update {{ relation.render() }} set {{ adapter.quote(tmp_column) }} = {{ adapter.quote(column_name) }};
+    alter table {{ relation.render() }} drop column {{ adapter.quote(column_name) }};
+    alter table {{ relation.render() }} rename column {{ adapter.quote(tmp_column) }} to {{ adapter.quote(column_name) }}
+  {% endcall %}
 {%- endmacro %}

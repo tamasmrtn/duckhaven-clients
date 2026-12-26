@@ -77,5 +77,6 @@ class TestSessionReuse:
 
             response, _ = project.adapter.execute("select 1")
 
-            assert response._message == "OK"
+            # dbt-duckdb 1.12 appends the row count ("OK 1"); 1.11 says only "OK".
+            assert response._message.startswith("OK")
             assert connections.get_thread_connection().handle is not dropped_handle
