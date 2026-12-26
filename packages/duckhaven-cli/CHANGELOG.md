@@ -6,6 +6,11 @@ All notable changes to `duckhaven-cli` are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The `--help` summaries of `dh dashboard adopt` and `dh admin catalog reconcile-roles` are
+  reworded to pass the DuckHaven docs' prose rules, where the CLI reference publishes them.
+
 ### Removed
 
 - `dh admin agent bootstrap`. DuckHaven starts every agent itself, so nothing outside it mints a

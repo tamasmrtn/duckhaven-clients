@@ -39,6 +39,7 @@ See each package's README for connection and configuration details.
 uv sync            # create the workspace venv and install all members editable
 make lint test     # ruff check + pytest
 make fmt           # ruff format
+make cli-reference OUT=../duckhaven/docs/reference/cli.md   # the CLI page of the DuckHaven docs
 ```
 
 Requires Python ≥ 3.11 (CI matrix: 3.11–3.14). No mypy gate — Ruff only, but every module

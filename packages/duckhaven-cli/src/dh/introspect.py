@@ -1,7 +1,8 @@
 """Walk the command tree and describe it.
 
 Backs two things that must not disagree: the snapshot test that fails when a
-command or flag is renamed or lost, and the generated `docs/reference/cli.md`.
+command or flag is renamed or lost, and the generated `docs/reference/cli.md`
+(`scripts/generate_cli_reference.py`).
 Generating both from one walk is what stops the reference drifting from the CLI
 it documents.
 
