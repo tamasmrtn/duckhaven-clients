@@ -441,7 +441,7 @@ def apply_recommendation(ctx: typer.Context, recommendation_id: str, yes: bool =
 
 @catalog_app.command("reconcile-roles")
 def reconcile_ducklake_roles(ctx: typer.Context):
-    """Create any DuckLake database role that does not exist yet.
+    """Create any missing DuckLake database role.
 
     A post-upgrade step for operators: a migration can only write the credentials,
     not the roles themselves in the catalog database. Idempotent, and it also repairs

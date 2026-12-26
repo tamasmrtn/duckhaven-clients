@@ -826,7 +826,7 @@ def adopt(
     ),
     source_id: str = _SOURCE_ID,
 ) -> None:
-    """Take over a dashboard made in DuckHaven, to manage it in git from now on.
+    """Take over a dashboard made in DuckHaven, to manage it in git.
 
     Saves its newest file, the draft when there is one, as
     `<directory>/<name>.dashboard.yml`, and applies that file to it. DuckHaven

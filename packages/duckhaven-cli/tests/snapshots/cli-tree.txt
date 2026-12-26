@@ -86,7 +86,7 @@ dh admin catalog
     Catalog-wide operations.
 
 dh admin catalog reconcile-roles
-    Create any DuckLake database role that does not exist yet.
+    Create any missing DuckLake database role.
 
 dh admin maintenance
     Maintenance policy, scans and recommendations.
@@ -351,7 +351,7 @@ dh dashboard
     Dashboards as files: check, apply and export them.
 
 dh dashboard adopt
-    Take over a dashboard made in DuckHaven, to manage it in git from now on.
+    Take over a dashboard made in DuckHaven, to manage it in git.
     . <name>
     . <directory>
     . --source-id
