@@ -6,6 +6,16 @@ All notable changes to `dbt-duckhaven` are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Works with `dbt-duckdb` 1.12, which is allowed by this package's version range. With it,
+  every profile failed to load (`'DuckHavenCredentials' object has no attribute 'remote'`).
+  The adapter also keeps changing a column's type by copying the column, rather than taking
+  up 1.12's `ALTER COLUMN … TYPE`.
+- No longer queries `duckdb_databases()` to work out what a catalog supports. DuckHaven
+  rejects that query on a workspace with any scoped catalog attached, and `dbt-duckdb`
+  has sent it since 1.11.1.
+
 ## [0.6.0] - 2026-10-28
 
 ### Fixed
