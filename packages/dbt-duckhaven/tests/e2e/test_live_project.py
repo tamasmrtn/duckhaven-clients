@@ -236,7 +236,8 @@ class TestRepeatedFullRefreshOnAScopedCatalog(TestRepeatedFullRefresh):
 
 
 _DOCUMENTED = """
-{{ config(materialized='table', persist_docs={'relation': true, 'columns': true}) }}
+{{ config(materialized='table', partitioned_by='grp', sorted_by='id',
+          persist_docs={'relation': true, 'columns': true}) }}
 select * from (values (3, 'a'), (1, 'a'), (2, 'a')) as t(id, grp)
 """
 
@@ -291,6 +292,14 @@ class TestDocsAndLayout:
             columns = {c["name"]: c["description"] for c in detail["columns"]}
             assert detail["properties"]["comment"] == "the table's description"
             assert columns["id"] == "the id's description"
+
+    def test_sorted_by_orders_the_rows_on_ducklake(self, project, dbt_profile_target):
+        if not _is_ducklake(project, dbt_profile_target):
+            pytest.skip("sorted_by applies to DuckLake catalogs only")
+        run_dbt(["run"])
+
+        rows = project.run_sql("select id from {schema}.documented", fetch="all")
+        assert [row[0] for row in rows] == [1, 2, 3]
 
 
 _SWITCHING = """

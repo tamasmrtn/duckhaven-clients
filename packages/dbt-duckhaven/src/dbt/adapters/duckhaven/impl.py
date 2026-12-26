@@ -102,11 +102,15 @@ class DuckHavenAdapter(DuckDBAdapter):
         return self._catalog_type(relation.database) == "ducklake"
 
     @available
+    def workspace_has_scoped_catalog(self) -> bool:
+        return any(mode == "scoped" for _, mode in self._workspace_catalogs().values())
+
+    @available
     def run_one_shot(self, sql: str) -> None:
         """Run ``sql`` outside the dbt session, as a one-shot DuckHaven query.
 
-        DuckHaven's sessions refuse ``COMMENT ON``; its
-        one-shot queries run it.
+        DuckHaven's sessions refuse ``COMMENT ON`` and ``ALTER TABLE ... SET SORTED BY``;
+        its one-shot queries run both.
         """
         logger.debug(f"DuckHaven one-shot query: {sql}")
         try:

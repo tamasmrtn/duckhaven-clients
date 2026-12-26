@@ -467,6 +467,41 @@ def test_drop_unlisted_view_drops_only_a_view():
     assert rec.statement_sql.strip() == 'drop view if exists "sales"."analytics"."people"'
 
 
+def _render_create(partitioned_by=None, sorted_by=None, **render_kwargs):
+    # Keyword arguments reach the macro the way dbt-duckdb's create_table_as passes them.
+    macro = (
+        "{% macro call_create(temporary, relation, code) %}"
+        "{{ duckhaven__create_table_as(temporary, relation, code, 'sql',"
+        f" partitioned_by={partitioned_by!r}, sorted_by={sorted_by!r}) }}}}"
+        "{% endmacro %}"
+    )
+    return _render("call_create", False, _Relation(), "select 1", extra=macro, **render_kwargs)
+
+
+def test_create_table_without_a_layout_is_left_to_dbt_duckdb():
+    rec = _render_create(ducklake=True)
+    assert rec.calls[0][0] == "duckdb__create_table_as"
+    assert rec.statements == []
+    assert rec.one_shot == []
+
+
+def test_create_table_sets_the_layout_before_loading_it():
+    rec = _render_create("grp", '"id"', ducklake=True)
+    assert [name for name, _ in rec.statements] == ["create_empty_table", "set_partitioned_by"]
+    create, partition = (sql for _, sql in rec.statements)
+    assert "limit 0" in create
+    assert "set partitioned by (grp)" in partition
+    assert rec.one_shot == ['alter table "sales"."analytics"."people" set sorted by ("id")']
+    assert rec.rendered.split()[:2] == ["insert", "into"]
+
+
+def test_create_table_ignores_sorted_by_next_to_a_scoped_catalog():
+    rec = _render_create(None, '"id"', ducklake=True, scoped=True)
+    assert rec.one_shot == []
+    assert rec.kwargs["sorted_by"] is None
+    assert "scoped catalog" in rec.warnings[0]
+
+
 _DOCS = {
     "description": "a table",
     "columns": {"ID": {"description": "the id", "quote": False}},

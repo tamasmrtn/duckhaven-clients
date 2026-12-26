@@ -83,6 +83,20 @@ query history next to the run. On DuckLake you can read them back with `duckdb_t
 `duckdb_columns()` (in a workspace with no scoped catalog), but DuckHaven's table API does
 not return them.
 
+### `partitioned_by` and `sorted_by` (DuckLake)
+
+```sql
+{{ config(materialized='table', partitioned_by=['region'], sorted_by=['id']) }}
+```
+
+Both affect only rows written after they are set, so the adapter creates the table empty,
+sets them, then loads it. An incremental model picks up a change to either on its next
+`--full-refresh`. Seeds are neither partitioned nor sorted.
+
+`sorted_by` needs a workspace with **no scoped catalog attached**: DuckHaven cannot set a
+sort order in one, so the adapter warns and builds the table unsorted. On Iceberg catalogs
+both options are ignored with a warning.
+
 ### Views (DuckLake)
 
 A view model is built with `create or replace view`, and a model can change between `view`,
