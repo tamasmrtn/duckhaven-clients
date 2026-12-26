@@ -1,4 +1,4 @@
-.PHONY: sync lint fmt fmt-check test test-cov test-cli build check-dist clean
+.PHONY: sync lint fmt fmt-check test test-cov test-cli build check-dist clean cli-reference
 
 sync:
 	uv sync
@@ -43,6 +43,12 @@ test-dlt-integration:
 refresh-contract:
 	uv run python packages/duckhaven-sql-connector/scripts/refresh_contract.py $(HOST)
 	uv run python packages/duckhaven-cli/scripts/refresh_contract.py $(HOST)
+
+# Regenerate the CLI reference the DuckHaven docs publish, from the command tree. Run it
+# from the released tag, so the page matches what users install:
+#   make cli-reference OUT=../duckhaven/docs/reference/cli.md
+cli-reference:
+	uv run python packages/duckhaven-cli/scripts/generate_cli_reference.py $(OUT)
 
 # Build a single member: make build PKG=duckhaven-sql-connector
 build:
