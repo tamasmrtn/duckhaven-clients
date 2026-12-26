@@ -6,6 +6,8 @@ All notable changes to `duckhaven-cli` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
 ### Changed
 
 - The `--help` summaries of `dh dashboard adopt` and `dh admin catalog reconcile-roles` are
