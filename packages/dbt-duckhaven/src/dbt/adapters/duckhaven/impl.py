@@ -62,10 +62,10 @@ class DuckHavenAdapter(DuckDBAdapter):
         }
     )
 
-    # ``{catalog: (kind, access_mode)}``, read on first use.
-    _catalogs: dict[str, tuple[str, str]] | None = None
+    # ``{catalog: kind}``, read on first use.
+    _catalogs: dict[str, str] | None = None
 
-    def _workspace_catalogs(self) -> dict[str, tuple[str, str]]:
+    def _workspace_catalogs(self) -> dict[str, str]:
         """The workspace's catalogs, from DuckHaven's metadata route.
 
         Nothing in SQL can say this on every workspace: ``duckdb_databases()``, where
@@ -82,7 +82,7 @@ class DuckHavenAdapter(DuckDBAdapter):
                 if exc.status_code != 404:
                     raise
                 listed = []  # DuckHaven older than 0.9.0 has no such route.
-            self._catalogs = {c["name"].casefold(): (c["kind"], c["access_mode"]) for c in listed}
+            self._catalogs = {c["name"].casefold(): c["kind"] for c in listed}
         return self._catalogs
 
     def _catalog_type(self, database: str) -> str | None:
@@ -91,7 +91,7 @@ class DuckHavenAdapter(DuckDBAdapter):
         dbt-duckdb switches behaviour on this. An Iceberg catalog has no type of its own
         there, so it keeps the default capabilities.
         """
-        kind, _ = self._workspace_catalogs().get(database.casefold(), (None, None))
+        kind = self._workspace_catalogs().get(database.casefold())
         return "ducklake" if kind == "ducklake" else None
 
     @available
@@ -102,15 +102,11 @@ class DuckHavenAdapter(DuckDBAdapter):
         return self._catalog_type(relation.database) == "ducklake"
 
     @available
-    def workspace_has_scoped_catalog(self) -> bool:
-        return any(mode == "scoped" for _, mode in self._workspace_catalogs().values())
-
-    @available
     def run_one_shot(self, sql: str) -> None:
         """Run ``sql`` outside the dbt session, as a one-shot DuckHaven query.
 
-        DuckHaven's sessions refuse ``COMMENT ON`` and ``ALTER TABLE ... SET SORTED BY``;
-        its one-shot queries run both.
+        DuckHaven's sessions refuse ``COMMENT ON``, and up to 0.11.0 also ``ALTER TABLE ...
+        SET SORTED BY``; its one-shot queries run both.
         """
         logger.debug(f"DuckHaven one-shot query: {sql}")
         try:

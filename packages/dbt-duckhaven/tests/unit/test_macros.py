@@ -58,10 +58,8 @@ class _Adapter:
         relations: list[dict] | None = None,
         schemas: list[str] | None = None,
         ducklake: bool = False,
-        scoped: bool = False,
     ) -> None:
         self._ducklake = ducklake
-        self._scoped = scoped
         self._recorder = recorder
         self._relations = relations or []
         self._schemas = schemas or []
@@ -72,9 +70,6 @@ class _Adapter:
 
     def is_ducklake(self, relation):
         return self._ducklake
-
-    def workspace_has_scoped_catalog(self):
-        return self._scoped
 
     def run_one_shot(self, sql):
         self._recorder.one_shot.append(sql)
@@ -161,7 +156,6 @@ def _render(
     relations=None,
     schemas=None,
     ducklake=False,
-    scoped=False,
     extra="",
 ) -> _Recorder:
     """Render one macro and return the recorder holding the SQL it emitted."""
@@ -187,7 +181,7 @@ def _render(
             "load_result": lambda name: type("R", (), {"table": "COLUMNS_TABLE"}),
             "sql_convert_columns_in_relation": lambda table: table,
             "return": _return,
-            "adapter": _Adapter(recorder, relations, schemas, ducklake, scoped),
+            "adapter": _Adapter(recorder, relations, schemas, ducklake),
             "duckdb__create_table_as": _duckdb_create_table_as,
             "duckdb_escape_comment": lambda comment: f"$c${comment}$c$",
             "validate_doc_columns": lambda relation, columns, existing: columns,
@@ -542,13 +536,6 @@ def test_create_table_sets_the_layout_before_loading_it():
     assert "set partitioned by (grp)" in partition
     assert rec.one_shot == ['alter table "sales"."analytics"."people" set sorted by ("id")']
     assert rec.rendered.split()[:2] == ["insert", "into"]
-
-
-def test_create_table_ignores_sorted_by_next_to_a_scoped_catalog():
-    rec = _render_create(None, '"id"', ducklake=True, scoped=True)
-    assert rec.one_shot == []
-    assert rec.kwargs["sorted_by"] is None
-    assert "scoped catalog" in rec.warnings[0]
 
 
 _DOCS = {

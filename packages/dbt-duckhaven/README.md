@@ -93,9 +93,7 @@ Both affect only rows written after they are set, so the adapter creates the tab
 sets them, then loads it. An incremental model picks up a change to either on its next
 `--full-refresh`. Seeds are neither partitioned nor sorted.
 
-`sorted_by` needs a workspace with **no scoped catalog attached**: DuckHaven cannot set a
-sort order in one, so the adapter warns and builds the table unsorted. On Iceberg catalogs
-both options are ignored with a warning.
+On Iceberg catalogs both options are ignored with a warning.
 
 ### Views (DuckLake)
 
