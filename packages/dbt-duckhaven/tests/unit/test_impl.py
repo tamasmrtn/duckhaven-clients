@@ -109,14 +109,6 @@ def test_a_ducklake_catalog_is_recognised_from_the_workspace_metadata():
     assert handle.calls == [{"schema": "analytics"}]
 
 
-def test_any_scoped_catalog_marks_the_workspace():
-    adapter, _ = _adapter_listing(("sales", "ducklake", "open"), ("hr", "ducklake", "scoped"))
-    assert adapter.workspace_has_scoped_catalog() is True
-
-    adapter, _ = _adapter_listing(("sales", "ducklake", "open"))
-    assert adapter.workspace_has_scoped_catalog() is False
-
-
 def test_a_server_without_the_metadata_route_reports_no_ducklake():
     adapter, _ = _adapter_listing(error=ProgrammingError("not found", status_code=404))
     assert adapter.is_ducklake(_relation("sales")) is False
@@ -163,6 +155,13 @@ def test_a_refused_one_shot_query_fails_the_node(monkeypatch):
 
     with pytest.raises(DbtRuntimeError, match="not permitted"):
         adapter.run_one_shot("comment on table t is 'x'")
+
+
+@pytest.mark.parametrize(("version", "expected"), [("1.5.6", False), ("2.0.0", True)])
+def test_iceberg_column_comments_need_duckdb_2(version, expected):
+    adapter = DuckHavenAdapter.__new__(DuckHavenAdapter)
+    adapter.__dict__["duckdb_version"] = Version(version)
+    assert adapter.has_iceberg_column_comments() is expected
 
 
 def test_merge_and_microbatch_enabled_on_iceberg_capable_agent():

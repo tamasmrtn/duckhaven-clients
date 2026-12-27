@@ -178,22 +178,14 @@
 {#
   partitioned_by / sorted_by. Both only affect rows written after they are set, so the table
   is created empty, altered, then filled. Sort order goes through a one-shot query because
-  DuckHaven's sessions refuse it, and DuckHaven refuses it altogether next to a scoped
-  catalog. The returned insert is left for the caller's `main` statement to run.
+  DuckHaven's sessions up to 0.11.0 refuse it. The returned insert is left for the caller's
+  `main` statement to run.
 #}
 {% macro duckhaven__create_table_as(temporary, relation, compiled_code, language='sql') -%}
   {%- set partitioned_by = kwargs.get('partitioned_by') -%}
   {%- set sorted_by = kwargs.get('sorted_by') -%}
-  {%- if sorted_by and adapter.workspace_has_scoped_catalog() -%}
-    {%- do adapter.warn_once(
-      "sorted_by/sort_by is ignored: DuckHaven cannot set a sort order in a workspace "
-      ~ "that has a scoped catalog attached"
-    ) -%}
-    {%- set sorted_by = none -%}
-  {%- endif -%}
 
   {%- if temporary or not (partitioned_by or sorted_by) -%}
-    {%- do kwargs.update({'sorted_by': sorted_by}) -%}
     {{ return(duckdb__create_table_as(temporary, relation, compiled_code, language, **kwargs)) }}
   {%- endif -%}
 

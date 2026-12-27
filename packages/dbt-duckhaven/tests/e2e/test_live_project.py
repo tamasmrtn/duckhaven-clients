@@ -208,6 +208,14 @@ select 1 as id
 """
 
 
+def _on_scoped_catalog(target):
+    workspace = os.environ.get("DUCKHAVEN_TEST_SCOPED_WORKSPACE")
+    catalog = os.environ.get("DUCKHAVEN_TEST_SCOPED_CATALOG")
+    if not (workspace and catalog):
+        pytest.skip("set DUCKHAVEN_TEST_SCOPED_WORKSPACE/CATALOG to run this")
+    return {**target, "workspace": workspace, "catalog": catalog}
+
+
 class TestRepeatedFullRefresh:
     """The second rebuild is the one that collided with the first on Iceberg."""
 
@@ -228,11 +236,7 @@ class TestRepeatedFullRefreshOnAScopedCatalog(TestRepeatedFullRefresh):
 
     @pytest.fixture(scope="class")
     def dbt_profile_target(self, dbt_profile_target):
-        workspace = os.environ.get("DUCKHAVEN_TEST_SCOPED_WORKSPACE")
-        catalog = os.environ.get("DUCKHAVEN_TEST_SCOPED_CATALOG")
-        if not (workspace and catalog):
-            pytest.skip("set DUCKHAVEN_TEST_SCOPED_WORKSPACE/CATALOG to run this")
-        return {**dbt_profile_target, "workspace": workspace, "catalog": catalog}
+        return _on_scoped_catalog(dbt_profile_target)
 
 
 _DOCUMENTED = """
@@ -289,11 +293,31 @@ class TestDocsAndLayout:
                 headers={"Authorization": f"Bearer {dbt_profile_target['token']}"},
                 timeout=60,
             ).json()
-            columns = {c["name"]: c["description"] for c in detail["columns"]}
+            columns = {c["name"]: c.get("description") for c in detail["columns"]}
             assert detail["properties"]["comment"] == "the table's description"
-            assert columns["id"] == "the id's description"
+            # The agent's DuckDB writes Iceberg column comments from 2.0.
+            if project.run_sql("select version()", fetch="one")[0] >= "v2":
+                assert columns["id"] == "the id's description"
 
     def test_sorted_by_orders_the_rows_on_ducklake(self, project, dbt_profile_target):
+        if not _is_ducklake(project, dbt_profile_target):
+            pytest.skip("sorted_by applies to DuckLake catalogs only")
+        run_dbt(["run"])
+
+        rows = project.run_sql("select id from {schema}.documented", fetch="all")
+        assert [row[0] for row in rows] == [1, 2, 3]
+
+
+class TestSortOrderOnAScopedCatalog:
+    @pytest.fixture(scope="class")
+    def dbt_profile_target(self, dbt_profile_target):
+        return _on_scoped_catalog(dbt_profile_target)
+
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {"documented.sql": _DOCUMENTED, "schema.yml": _DOCUMENTED_YML}
+
+    def test_sorted_by_orders_the_rows(self, project, dbt_profile_target):
         if not _is_ducklake(project, dbt_profile_target):
             pytest.skip("sorted_by applies to DuckLake catalogs only")
         run_dbt(["run"])
