@@ -26,7 +26,8 @@ All notable changes to `dbt-duckhaven` are documented here. The format follows
   storage location conflict.
 - View models on DuckLake failed from the second run on, and a model could not change
   between `view` and `table`. Dropping a DuckLake schema that held views failed too.
-- `persist_docs` failed every model with `Statement type Comment is not permitted`.
+- `persist_docs` failed every model with `Statement type Comment is not permitted`. On an
+  agent with DuckDB 1.5, Iceberg column descriptions are skipped with a warning.
 - `partitioned_by` and `sorted_by` were ignored on DuckLake catalogs, with a warning that
   they apply to DuckLake only.
 - Works with `dbt-duckdb` 1.12, which is allowed by this package's version range. With it,

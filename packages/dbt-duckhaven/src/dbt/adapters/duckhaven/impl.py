@@ -35,6 +35,9 @@ from .connections import DuckHavenConnectionManager
 # was already built. Gate on the version that can actually serve the statement.
 DUCKHAVEN_MERGE_MIN_VERSION = "1.5.3"
 
+# duckdb-iceberg takes `COMMENT ON COLUMN` from DuckDB 2.0; before that it fails the statement.
+DUCKHAVEN_ICEBERG_COLUMN_COMMENT_MIN_VERSION = "2.0.0"
+
 logger = AdapterLogger("DuckHaven")
 
 
@@ -100,6 +103,10 @@ class DuckHavenAdapter(DuckDBAdapter):
         if not relation or not relation.database:
             return False
         return self._catalog_type(relation.database) == "ducklake"
+
+    @available
+    def has_iceberg_column_comments(self) -> bool:
+        return self.duckdb_version >= Version(DUCKHAVEN_ICEBERG_COLUMN_COMMENT_MIN_VERSION)
 
     @available
     def run_one_shot(self, sql: str) -> None:

@@ -3,8 +3,8 @@
 
   DuckHaven's sessions refuse COMMENT, so comments are sent as one-shot queries. Iceberg in
   DuckDB takes column comments but not COMMENT ON TABLE; a table's comment is its `comment`
-  property there. Iceberg views can carry neither, and DuckLake 1.0 views take no column
-  comments.
+  property there, and its column comments need DuckDB 2.0. Iceberg views can carry neither,
+  and DuckLake 1.0 views take no column comments.
 #}
 {% macro duckhaven__persist_docs(relation, model, for_relation, for_columns) -%}
   {%- set is_ducklake = adapter.is_ducklake(relation) -%}
@@ -33,6 +33,10 @@
 
   {%- if wants_columns and relation.type == 'view' -%}
     {%- do adapter.warn_once("Column comments are skipped for views: DuckLake 1.0 has none") -%}
+  {%- elif wants_columns and not is_ducklake and not adapter.has_iceberg_column_comments() -%}
+    {%- do adapter.warn_once(
+      "Column comments are skipped for Iceberg tables: the agent needs DuckDB 2.0 to write them"
+    ) -%}
   {%- elif wants_columns -%}
     {%- set existing = {} -%}
     {%- for column in adapter.get_columns_in_relation(relation) -%}

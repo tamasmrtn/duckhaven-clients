@@ -157,6 +157,13 @@ def test_a_refused_one_shot_query_fails_the_node(monkeypatch):
         adapter.run_one_shot("comment on table t is 'x'")
 
 
+@pytest.mark.parametrize(("version", "expected"), [("1.5.6", False), ("2.0.0", True)])
+def test_iceberg_column_comments_need_duckdb_2(version, expected):
+    adapter = DuckHavenAdapter.__new__(DuckHavenAdapter)
+    adapter.__dict__["duckdb_version"] = Version(version)
+    assert adapter.has_iceberg_column_comments() is expected
+
+
 def test_merge_and_microbatch_enabled_on_iceberg_capable_agent():
     strategies = DuckHavenAdapter.valid_incremental_strategies(_adapter_on("1.5.4"))
     assert set(strategies) == {"append", "delete+insert", "merge", "microbatch"}

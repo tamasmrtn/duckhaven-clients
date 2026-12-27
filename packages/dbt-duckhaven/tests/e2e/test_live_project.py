@@ -293,9 +293,11 @@ class TestDocsAndLayout:
                 headers={"Authorization": f"Bearer {dbt_profile_target['token']}"},
                 timeout=60,
             ).json()
-            columns = {c["name"]: c["description"] for c in detail["columns"]}
+            columns = {c["name"]: c.get("description") for c in detail["columns"]}
             assert detail["properties"]["comment"] == "the table's description"
-            assert columns["id"] == "the id's description"
+            # The agent's DuckDB writes Iceberg column comments from 2.0.
+            if project.run_sql("select version()", fetch="one")[0] >= "v2":
+                assert columns["id"] == "the id's description"
 
     def test_sorted_by_orders_the_rows_on_ducklake(self, project, dbt_profile_target):
         if not _is_ducklake(project, dbt_profile_target):

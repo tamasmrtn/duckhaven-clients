@@ -75,9 +75,10 @@ no table** until a later run succeeds.
 |----------------|-----------------------------|-----------------------|
 | DuckLake table | comment                     | comments              |
 | DuckLake view  | comment                     | skipped, with warning |
-| Iceberg table  | `comment` table property    | comments              |
+| Iceberg table  | `comment` table property    | comments (DuckDB 2.0) |
 
-DuckLake 1.0 has no column comments on views. DuckHaven's sessions refuse `COMMENT ON`, so
+An agent on DuckDB 1.5 cannot write Iceberg column comments, and DuckLake 1.0 has none on
+views; both are skipped with a warning. DuckHaven's sessions refuse `COMMENT ON`, so
 the adapter sends each model's comments as a separate one-shot query, which appears in the
 query history next to the run. On DuckLake you can read them back with `duckdb_tables()` and
 `duckdb_columns()` (in a workspace with no scoped catalog), but DuckHaven's table API does
