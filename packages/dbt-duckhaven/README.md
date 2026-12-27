@@ -80,9 +80,9 @@ no table** until a later run succeeds.
 An agent on DuckDB 1.5 cannot write Iceberg column comments, and DuckLake 1.0 has none on
 views; both are skipped with a warning. DuckHaven's sessions refuse `COMMENT ON`, so
 the adapter sends each model's comments as a separate one-shot query, which appears in the
-query history next to the run. On DuckLake you can read them back with `duckdb_tables()` and
-`duckdb_columns()` (in a workspace with no scoped catalog), but DuckHaven's table API does
-not return them.
+query history next to the run. DuckHaven newer than 0.11.0 shows DuckLake comments in its
+catalog; on an older server, read them with `duckdb_tables()` and `duckdb_columns()`, which
+need a workspace with no scoped catalog.
 
 ### `partitioned_by` and `sorted_by` (DuckLake)
 
@@ -137,7 +137,7 @@ tables add up across every microbatch model the thread runs, and a session has a
 ### Not supported (yet)
 
 - **`view` materialization on Iceberg catalogs** — DuckDB cannot rename or replace a view
-  there, so a view model builds once and fails on every run after. Use `table` instead.
+  there, so view models fail. Use `table` instead.
 - **Python models** — DuckHaven agents execute SQL only; a Python model fails clearly.
 - **Re-running `dbt seed` over an existing seed, on an older server** — dbt's seed reset
   emits `TRUNCATE TABLE`. DuckHaven's statement policy admits it, but only since the
