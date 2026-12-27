@@ -8,6 +8,9 @@ All notable changes to `dbt-duckhaven` are documented here. The format follows
 
 ### Changed
 
+- Against a DuckHaven server that lists views, `dbt docs generate` includes them. A view it
+  cannot describe is left out with a warning. A DuckLake view model is still replaced in one
+  statement, so readers never find it missing.
 - With `dbt-duckdb` 1.12, a statement's response reads `OK <rows>` instead of `OK`, and
   `run_results.json` records `rows_affected`.
 - `--full-refresh` of an incremental model now drops the table and creates it again, as

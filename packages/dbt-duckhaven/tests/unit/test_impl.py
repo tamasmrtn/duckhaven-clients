@@ -313,6 +313,36 @@ def test_get_catalog_rows_uses_list_relation_names_and_describe():
     assert _Cursor.closed
 
 
+def _catalog_adapter(table_type: str):
+    """An adapter whose only relation cannot be described."""
+
+    class _Cursor:
+        def execute(self, sql):
+            raise ProgrammingError("Table with name gone does not exist")
+
+        def close(self):
+            pass
+
+    connection = SimpleNamespace(handle=SimpleNamespace(cursor=_Cursor))
+    return SimpleNamespace(
+        connections=SimpleNamespace(get_thread_connection=lambda: connection),
+        list_relation_names=lambda database, schema: [
+            {"table_name": "daily", "table_type": table_type}
+        ],
+        quote=lambda value: f'"{value}"',
+    )
+
+
+def test_get_catalog_rows_leaves_out_a_view_that_cannot_be_described():
+    table = DuckHavenAdapter.get_catalog_rows(_catalog_adapter("VIEW"), "sales", ["raw"])
+    assert len(table.rows) == 0
+
+
+def test_get_catalog_rows_still_fails_on_a_table_that_cannot_be_described():
+    with pytest.raises(ProgrammingError):
+        DuckHavenAdapter.get_catalog_rows(_catalog_adapter("MANAGED"), "sales", ["raw"])
+
+
 def test_get_column_schema_from_query_wraps_describe_in_a_select():
     # dbt-duckdb emits a bare `DESCRIBE (<sql>)`. Selecting from it is the spelling that
     # works everywhere: an older agent materialized results via `COPY (<sql>) TO ...`, and

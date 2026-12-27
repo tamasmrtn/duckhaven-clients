@@ -462,6 +462,55 @@ def test_drop_schema_cascades_on_ducklake_to_reach_unlisted_views():
     assert rec.listed == []
 
 
+def _view_statements(existing_type: str | None) -> list[str]:
+    """The relations the DuckLake view materialization drops, given what is there."""
+    source = (_MACROS_DIR / "materializations/view.sql").read_text()
+    # The materialization tag is dbt's own, so run its body as a macro.
+    head = "{% materialization view, adapter='duckhaven', supported_languages=['sql'] %}"
+    source = source.replace(head, "{% macro view_materialization() %}")
+    source = source.replace("{% endmaterialization %}", "{% endmacro %}")
+    existing = None
+    if existing_type:
+        existing = _Relation()
+        existing.is_view = existing_type == "view"
+    dropped: list[str] = []
+    env = jinja2.Environment(extensions=["jinja2.ext.do"])
+    adapter = SimpleNamespace(
+        is_ducklake=lambda relation: True,
+        drop_relation=lambda relation: dropped.append(existing_type) or "",
+    )
+    env.globals.update(
+        {
+            "adapter": adapter,
+            "this": SimpleNamespace(incorporate=lambda **k: _Relation()),
+            "load_cached_relation": lambda relation: existing,
+            "config": SimpleNamespace(
+                get=lambda name, default=None: (
+                    SimpleNamespace(enforced=False) if name == "contract" else default
+                )
+            ),
+            "sql": "select 1",
+            "pre_hooks": [],
+            "post_hooks": [],
+            "run_hooks": lambda hooks: "",
+            "statement": lambda name, caller: caller(),
+            "should_revoke": lambda *a, **k: False,
+            "apply_grants": lambda *a, **k: "",
+            "persist_docs": lambda *a: "",
+            "return": lambda value: "",
+            "model": None,
+        }
+    )
+    env.from_string(source).module.view_materialization()
+    return dropped
+
+
+@pytest.mark.parametrize(("existing", "dropped"), [(None, []), ("view", []), ("table", ["table"])])
+def test_a_ducklake_view_model_drops_only_a_table(existing, dropped):
+    """A listed view is replaced by `create or replace`, so it is never missing."""
+    assert _view_statements(existing) == dropped
+
+
 def test_drop_unlisted_view_drops_only_a_view():
     rec = _render("duckhaven__drop_unlisted_view", _Relation())
     assert rec.statement_sql.strip() == 'drop view if exists "sales"."analytics"."people"'

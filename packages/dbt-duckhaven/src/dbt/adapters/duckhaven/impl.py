@@ -193,8 +193,17 @@ class DuckHavenAdapter(DuckDBAdapter):
             for schema, table_name, raw_type in relations:
                 table_type = "VIEW" if raw_type == "VIEW" else "BASE TABLE"
                 qualified = f"{self.quote(database)}.{self.quote(schema)}.{self.quote(table_name)}"
-                cursor.execute(f"select column_name, column_type from (describe {qualified})")
-                for index, (column_name, column_type) in enumerate(cursor.fetchall(), start=1):
+                try:
+                    cursor.execute(f"select column_name, column_type from (describe {qualified})")
+                    columns = cursor.fetchall()
+                except Error as exc:
+                    # A view can stop binding when a table under it changes, and an agent on
+                    # DuckDB 1.5 cannot read an Iceberg view. One must not end the listing.
+                    if table_type != "VIEW":
+                        raise
+                    logger.warning(f"Leaving view {qualified} out of the catalog: {exc}")
+                    continue
+                for index, (column_name, column_type) in enumerate(columns, start=1):
                     rows.append(
                         (
                             database,
