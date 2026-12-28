@@ -6,6 +6,8 @@ All notable changes to `dbt-duckhaven` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
 ### Changed
 
 - Against a DuckHaven server that lists views, `dbt docs generate` includes them. A view it
