@@ -22,7 +22,7 @@ classifiers = [
 # through the DuckHaven session API. dlt 1.29 is the interface baseline.
 dependencies = [
     # Loads stage Parquet, which dlt writes with pyarrow (its `parquet` extra).
-    "dlt[parquet]>=1.30.0,<2",
+    "dlt[parquet]>=1.34.0,<2",
     "duckhaven-sql-connector>=0.4.0",
     # Streaming HTTP PUT of staged Parquet to presigned URLs (also a dlt dependency).
     "requests>=2.26",
